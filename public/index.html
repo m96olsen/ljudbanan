@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Räkna ut buller från skjutbanor enligt Naturvårdsverkets beräkningsmodell – punktberäkning och spridningskarta direkt i kartan.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>ljudbanan.se – hur långt hörs skjutbanan?</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="ticker"><div class="in">
+<span class="g">Ljudbanan:</span><span>Naturvårdsverkets modell <span class="g">7/1984</span></span><span>Vapen <span class="g">37 st</span></span><span>Avstånd <span class="g">50–3000 m</span></span><span>Osäkerhet <span class="g">±5 dBA</span></span>
+<span class="badge-test">Testversion – demo-höjddata</span>
+</div></div>
+<header class="top"><div class="in">
+<a href="#" class="logo" aria-label="ljudbanan.se – startsida"><span class="logo-badge" aria-hidden="true">L!</span><span class="logo-txt">ljudbanan<span>.se</span></span></a>
+<nav class="tabs" role="tablist" aria-label="Huvudmeny">
+<button class="tab" role="tab" id="tab-punkt" aria-selected="true">Punktberäkning</button>
+<button class="tab" role="tab" id="tab-karta" aria-selected="false">Spridningskarta</button>
+<button class="tab" role="tab" id="tab-om" aria-selected="false">Om metoden</button>
+</nav>
+</div></header>
+
+<section class="hero"><div class="in">
+<h1 id="rubrik">Hur högt smäller det hos grannen?</h1>
+<p class="ing" id="ingress">Räkna ut bullret från en skjutbana enligt Naturvårdsverkets modell – välj punkter direkt i kartan.</p>
+<form class="formkort" id="panel" onsubmit="return false" aria-label="Indata">
+ <div class="grid">
+  <div class="fld"><label for="in-skjut">Skjutplats (lat, lon)</label>
+   <div class="row"><input type="text" id="in-skjut" autocomplete="off"><button class="ibtn" id="pick-skjut" type="button" aria-pressed="false" aria-label="Peka ut skjutplatsen i kartan" title="Peka i kartan"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c-3.6 0-6.5 2.8-6.5 6.4 0 4.8 6.5 12.6 6.5 12.6s6.5-7.8 6.5-12.6c0-3.6-2.9-6.4-6.5-6.4z" fill="none" stroke="#111" stroke-width="2.2"/><circle cx="12" cy="9" r="2.3" fill="#111"/></svg></button></div></div>
+  <div class="fld" id="sec-mott"><label for="in-mott">Beräkningspunkt (lat, lon)</label>
+   <div class="row"><input type="text" id="in-mott" autocomplete="off"><button class="ibtn" id="pick-mott" type="button" aria-pressed="false" aria-label="Peka ut beräkningspunkten i kartan" title="Peka i kartan"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c-3.6 0-6.5 2.8-6.5 6.4 0 4.8 6.5 12.6 6.5 12.6s6.5-7.8 6.5-12.6c0-3.6-2.9-6.4-6.5-6.4z" fill="none" stroke="#111" stroke-width="2.2"/><circle cx="12" cy="9" r="2.3" fill="#111"/></svg></button></div>
+   <span class="hint">Klistra in från Google Maps, klicka i kartan eller dra markören.</span></div>
+  <div class="fld"><label for="in-vapen">Vapen och ammunition</label><select id="in-vapen"></select><span class="hint" id="vapen-hint"></span></div>
+  <div class="fld"><label for="in-rikt">Skjutriktning (grader)</label>
+   <div class="row"><input type="number" id="in-rikt" min="0" max="359" step="1"><button class="ibtn" id="pick-rikt" type="button" aria-pressed="false" aria-label="Peka ut skjutriktningen i kartan" title="Peka ut riktning"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="#111" stroke-width="2.2"/><path d="M12 5.5l3 8-3-1.6-3 1.6z" fill="#111"/></svg></button></div>
+   <div class="seg" id="rikt-seg"></div><span class="hint" id="alfa-hint"></span></div>
+ </div>
+ <div class="grid" id="sec-karta" hidden>
+  <div class="fld"><label for="in-radie">Radie</label>
+   <select id="in-radie"><option value="1000">1 000 m</option><option value="1500">1 500 m</option><option value="2000" selected>2 000 m</option><option value="2500">2 500 m</option><option value="3000">3 000 m</option></select></div>
+  <div class="fld"><span class="lbl" id="niv-lbl">Nivåer att rita (dBA)</span>
+   <div class="seg" id="chips" aria-labelledby="niv-lbl"></div>
+   <div class="row"><label for="in-niv" class="sr">Ny nivå i dBA</label><input type="number" id="in-niv" min="40" max="100" placeholder="60" style="max-width:110px"><button class="btn" id="add-niv" type="button">Lägg till</button></div></div>
+  <div class="fld"><label for="in-steg">Vinkelsteg</label>
+   <select id="in-steg"><option value="15">15° – snabbast</option><option value="10" selected>10°</option><option value="5">5° – jämnast kurvor</option></select></div>
+ </div>
+ <details class="mer"><summary>Mark, terräng och skog</summary>
+  <div class="grid">
+   <div class="fld"><label for="in-mark">Marksituation</label>
+    <select id="in-mark">
+     <option value="A">A – Mjuk · Mjuk · Mjuk (äng, gräs, jord)</option>
+     <option value="B">B – Mjuk · Mjuk · Hård (eller omvänt)</option>
+     <option value="C">C – Hård · Mjuk · Hård</option>
+     <option value="D">D – Hård · Hård · Hård (berg, vatten, sten)</option>
+     <option value="E">E – Hård · Hård · Mjuk (eller omvänt)</option>
+     <option value="F">F – Mjuk · Hård · Mjuk</option></select>
+    <span class="hint">Zonerna: 50 m närmast skytten · mellandelen · 50 m närmast mottagaren.</span></div>
+   <div class="fld"><span class="lbl" id="terr-lbl">Terräng</span>
+    <div class="radio" role="radiogroup" aria-labelledby="terr-lbl">
+     <label><input type="radio" name="terr" value="demo" checked><span>Demo-höjddata<br><span class="hint">Copernicus DEM, 90 m rutor – grov ytmodell där skog ingår</span></span></label>
+     <label><input type="radio" name="terr" value="platt"><span>Plan mark<br><span class="hint">Ingen terrängskärm</span></span></label></div></div>
+   <div class="fld"><span class="lbl">Höjd över mark (m)</span>
+    <div class="row"><div class="fld" style="flex:1"><label for="in-hk" class="hint">Källa</label><input type="number" id="in-hk" step="0.1" min="0"></div>
+    <div class="fld" style="flex:1"><label for="in-hm" class="hint">Mottagare</label><input type="number" id="in-hm" step="0.1" min="0"></div></div></div>
+   <div class="fld" id="skog-fld"><span class="lbl">Skogspartier längs linjen</span>
+    <table class="skog"><thead><tr><th scope="col">Från (m)</th><th scope="col">Till (m)</th><th scope="col">Trädhöjd (m)</th><th><span class="sr">Ta bort</span></th></tr></thead><tbody id="skog-rows"></tbody></table>
+    <button class="btn" id="add-skog" type="button" style="align-self:flex-start">+ Lägg till skogsparti</button>
+    <span class="hint">Avstånd från skytten längs linjen. I den riktiga versionen hämtas trädhöjder ur laserdata.</span></div>
+  </div>
+ </details>
+ <div class="knapprad"><button class="btn primary" id="btn-berakna" type="button">Beräkna</button>
+  <div class="progress hidden" id="prog"><div></div></div><span class="hint" id="prog-txt"></span></div>
+</form>
+</div></section>
+
+<div class="wrap" id="content">
+ <div id="karta" role="region" aria-label="Karta"></div>
+ <p class="maphint" id="maphint"></p>
+ <div id="res-punkt"></div>
+ <div id="res-karta" class="hidden"></div>
+ <p class="small">Beräkning enligt Naturvårdsverkets meddelande 7/1984 med kompletterande mätningar 2007–2009. Resultatet är maximal ljudnivå per skott (dBA-I) vid medvind, med en osäkerhet på ±5 dBA mot fältmätningar. Ersätter inte en bullerutredning. Testversionen använder grov höjddata (Copernicus DEM via Open-Meteo) i stället för Lantmäteriets markhöjdmodell.</p>
+</div>
+<article class="about hidden" id="om">
+<p>Verktyget beräknar maximal ljudnivå L<sub>M</sub> (dBA-Impulse) för ett skott enligt Naturvårdsverkets meddelande 7/1984 ”Buller från finkalibriga vapen – Beräkningsmodell”, kompletterat med Naturvårdsverkets mätningar 2007 och 2009.</p>
+<h2>Beräkningen</h2>
+<p>L<sub>M</sub> = L₁ + ΔL₂ + ΔL₃, där ΔL₃ = ΔL<sub>skärm</sub> + ΔL<sub>mark</sub> + ΔL<sub>veg</sub>. Skärm och vegetation begränsas tillsammans till högst −20 dBA. Diagrammen i modellen beräknas med ekvationerna i modellens bilaga 4. Skärm- och vegetationskurva väljs ur tabell 2 och 3 efter vapengrupp och avstånd.</p>
+<h2>Förutsättningar</h2>
+<ul><li>+15 °C, 70 % relativ luftfuktighet, sommar och medvind från skytt mot mottagare.</li><li>Giltigt för avstånd 50–3000 m.</li><li>Osäkerhet ±5 dBA jämfört med fältmätningar.</li><li>Utgångsvärden finns för 0°, 45°, 90°, 135° och 180° mot skjutriktningen. Mellanliggande vinklar interpoleras linjärt.</li></ul>
+<h2>Terräng och skog</h2>
+<p>Skärmen placeras där terrängen ger störst effektiv skärmhöjd hₑ. Endast en skärm används. Skogen räknas där trädtopparna når minst 1 m över ljudbanan; vid terrängskärm konstrueras ljudbanan om så att den passerar skärmens krön.</p>
+<h2>Spridningskartan</h2>
+<p>L<sub>M</sub> beräknas längs strålar ut från skjutplatsen. För varje nivå ritas det längsta avstånd där nivån uppnås i varje riktning. Kartan visar medvind i varje riktning, alltså värsta fallet åt alla håll – inte ett enskilt väderläge. Samma marksituation används åt alla håll.</p>
+<h2>Testversionens begränsningar</h2>
+<ul><li>Höjddata kommer från Copernicus DEM (90 m rutor) via Open-Meteo. Det är en ytmodell: skog och byggnader ingår i höjden och kan därför räknas som terrängskärm. Den riktiga versionen ska använda Lantmäteriets markhöjdmodell (1 m, bar mark).</li><li>Skog anges manuellt i punktberäkningen och ingår inte i spridningskartan.</li><li>Byggnader, plank och vallar ingår inte.</li></ul>
+<h2>Källor</h2>
+<p>Kartbild © OpenStreetMap-bidragsgivare. Topografisk karta och flygfoto © Esri med dataleverantörer. Demo-höjddata: Copernicus DEM GLO-90 via Open-Meteo. Beräkningsmodell: Naturvårdsverket, meddelande 7/1984.</p>
+</article>
+<section class="band" id="band"><div>
+<div><h3>Hur räknas det?</h3><p>Naturvårdsverkets modell för finkalibriga vapen: utgångsvärde, avståndsdämpning, terrängskärm, mark och skog. Medvind och ±5 dBA osäkerhet.</p></div>
+<button type="button" id="band-om">Läs om metoden</button>
+</div></section>
+<footer class="fot"><div class="in"><span>© 2026 ljudbanan.se</span><span>Kartor © OpenStreetMap-bidragsgivare · © Esri · Beräkningsmodell: Naturvårdsverket</span></div></footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/modell.js"></script>
+<script src="assets/vapen.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

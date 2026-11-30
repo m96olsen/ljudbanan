@@ -1,0 +1,72 @@
+# Testar modellen och publicerar ljudbanan.se till Simply vid varje push till main.
+#
+# Placering på webbhotellet (samma Simply-konto som pangpriser.nu):
+#   ~/ljudbanan.se/   webbroten för ljudbanan.se (domänalias med egen undermapp)
+#
+# GitHub-hemligheter som krävs (Settings → Secrets and variables → Actions):
+#   SSH_HOST         t.ex. ssh.simply.com
+#   SSH_USER         SSH-användaren för webbhotellet
+#   SSH_PRIVATE_KEY  privata delen av deploy-nyckeln (samma som för betteraim fungerar)
+name: Publicera till Simply
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testa beräkningsmodellen
+        run: node --test
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Paketera
+        run: |
+          # Versionsnummer på resurserna så att webbläsare hämtar nya filer efter varje publicering
+          V="${GITHUB_SHA::8}"
+          sed -i "s#assets/\(style.css\|modell.js\|vapen.js\|app.js\)\"#assets/\1?v=$V\"#g" public/index.html
+          grep -n 'assets/' public/index.html
+          tar czf "$RUNNER_TEMP/public.tgz" -C public .
+
+      - name: Förbered SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Ladda upp och packa upp
+        env:
+          T: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
+        run: |
+          S="ssh -i ~/.ssh/id_deploy -o BatchMode=yes $T"
+          # Bara våra egna filer byts ut; övrigt i webbroten (t.ex. .well-known) lämnas orört
+          $S 'mkdir -p ~/ljudbanan.se && rm -rf ~/ljudbanan.se/assets && tar xzf - -C ~/ljudbanan.se' < "$RUNNER_TEMP/public.tgz"
+          $S 'ls -la ~/ljudbanan.se'
+
+      - name: Städa
+        if: always()
+        run: rm -f ~/.ssh/id_deploy
