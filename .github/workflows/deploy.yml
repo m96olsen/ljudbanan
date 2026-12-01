@@ -44,7 +44,7 @@ jobs:
         run: |
           # Versionsnummer på resurserna så att webbläsare hämtar nya filer efter varje publicering
           V="${GITHUB_SHA::8}"
-          sed -i "s#assets/\(style.css\|modell.js\|vapen.js\|app.js\)\"#assets/\1?v=$V\"#g" public/index.html
+          sed -i "s#assets/\(style.css\|modell.js\|vapen.js\|skog.js\|app.js\)\"#assets/\1?v=$V\"#g" public/index.html
           grep -n 'assets/' public/index.html
           tar czf "$RUNNER_TEMP/public.tgz" -C public .
 

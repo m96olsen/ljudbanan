@@ -1,0 +1,83 @@
+// Trädhöjd längs en linje från Skogsstyrelsens trädhöjdsraster (Laserdata skog, 1 × 1 m, decimeter).
+// Skogsstyrelsens öppna data: CC0. Underlag: Laserdata Nedladdning, skog © Lantmäteriet (CC BY 4.0).
+const SKOG = (() => {
+  const TJANST = 'https://geodata.skogsstyrelsen.se/arcgis/rest/services/Publikt/Tradhojd_3_2/ImageServer';
+
+  // WGS84/SWEREF 99 (lat, lon i grader) → SWEREF 99 TM [E, N] med Gauss–Krügers formler (Lantmäteriet).
+  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), n = f / (2 - f), k0 = 0.9996, L0 = 15, FE = 500000;
+  const ah = a / (1 + n) * (1 + n * n / 4 + n ** 4 / 64);
+  const A = e2, B = (5 * e2 ** 2 - e2 ** 3) / 6, C = (104 * e2 ** 3 - 45 * e2 ** 4) / 120, D = 1237 * e2 ** 4 / 1260;
+  const b = [n / 2 - 2 * n * n / 3 + 5 * n ** 3 / 16 + 41 * n ** 4 / 180, 13 * n * n / 48 - 3 * n ** 3 / 5 + 557 * n ** 4 / 1440,
+    61 * n ** 3 / 240 - 103 * n ** 4 / 140, 49561 * n ** 4 / 161280];
+  function sweref(lat, lon) {
+    const φ = lat * Math.PI / 180, dλ = (lon - L0) * Math.PI / 180, s = Math.sin(φ) ** 2;
+    const φs = φ - Math.sin(φ) * Math.cos(φ) * (A + B * s + C * s * s + D * s ** 3);
+    const ξ = Math.atan(Math.tan(φs) / Math.cos(dλ)), η = Math.atanh(Math.cos(φs) * Math.sin(dλ));
+    let x = ξ, y = η;
+    for (let j = 1; j <= 4; j++) { x += b[j - 1] * Math.sin(2 * j * ξ) * Math.cosh(2 * j * η); y += b[j - 1] * Math.cos(2 * j * ξ) * Math.sinh(2 * j * η); }
+    return [k0 * ah * y + FE, k0 * ah * x];
+  }
+
+  // Rå trädhöjd (m) per meter längs linjen → trädtoppshöjd. Samma princip som i laserskripten:
+  // 90:e percentilen i ett 7 m fönster, och bara där minst 30 % av fönstret har träd (≥ 2 m).
+  // Det filtrerar bort enstaka träd, stolpar och ledningar.
+  function trädtoppar(raa, fonster = 3, minTrad = 2, minAndel = 0.3) {
+    return raa.map((_, k) => {
+      const v = raa.slice(Math.max(0, k - fonster), k + fonster + 1);
+      if (v.filter(x => x >= minTrad).length / v.length < minAndel) return 0;
+      const sort = [...v].sort((p, q) => p - q);
+      return sort[Math.min(sort.length - 1, Math.floor(0.9 * (sort.length - 1) + 0.5))];
+    });
+  }
+
+  // Trädtoppshöjd per profilstation s[i]: högsta toppvärdet inom stationens del av linjen.
+  function perStation(s, toppar, steg = 1) {
+    return s.map((x, i) => {
+      const fran = i ? (s[i - 1] + x) / 2 : 0, till = i < s.length - 1 ? (x + s[i + 1]) / 2 : x;
+      let m = 0;
+      for (let k = Math.max(0, Math.floor(fran / steg)); k <= Math.min(toppar.length - 1, Math.ceil(till / steg)); k++) m = Math.max(m, toppar[k]);
+      return m;
+    });
+  }
+
+  const cache = new Map();
+  // Hämtar rå trädhöjd (m) i punkterna (SWEREF 99 TM). Värde 0 = inga träd eller inga laserreturer.
+  async function hamta(xy, onProg) {
+    const key = p => Math.round(p[0]) + ',' + Math.round(p[1]);
+    const saknas = [...new Set(xy.map(key).filter(k => !cache.has(k)))];
+    const delar = []; for (let i = 0; i < saknas.length; i += 400) delar.push(saknas.slice(i, i + 400));
+    let klara = 0;
+    const kor = async del => {
+      const pts = del.map(k => k.split(',').map(Number));
+      const body = new URLSearchParams({
+        geometry: JSON.stringify({ points: pts, spatialReference: { wkid: 3006 } }),
+        geometryType: 'esriGeometryMultipoint', returnFirstValueOnly: 'true', interpolation: 'RSP_NearestNeighbor', f: 'json'
+      });
+      const r = await fetch(TJANST + '/getSamples', { method: 'POST', body });
+      if (!r.ok) throw new Error('Skogsstyrelsen svarade ' + r.status);
+      const j = await r.json();
+      if (j.error) throw new Error('Skogsstyrelsen: ' + (j.error.message || 'fel'));
+      if (!Array.isArray(j.samples)) throw new Error('oväntat svar från Skogsstyrelsen');
+      del.forEach(k => cache.set(k, 0));
+      j.samples.forEach(sm => {
+        const i = sm.locationId != null ? sm.locationId : null, v = parseFloat(String(sm.value).split(' ')[0]);
+        const k = i != null && del[i] ? del[i] : key([sm.location.x, sm.location.y]);
+        cache.set(k, isFinite(v) && v > 0 ? v / 10 : 0);
+      });
+      klara += del.length; onProg && onProg(klara, saknas.length);
+    };
+    for (let i = 0; i < delar.length; i += 4) await Promise.all(delar.slice(i, i + 4).map(kor));
+    return xy.map(p => cache.get(key(p)) || 0);
+  }
+
+  // Trädtoppshöjd över mark per profilstation längs linjen a → b (lat, lon), d meter lång.
+  async function langsLinje(a, b, d, s, onProg) {
+    const [e0, n0] = sweref(a[0], a[1]), [e1, n1] = sweref(b[0], b[1]);
+    const m = Math.ceil(d), xy = [...Array(m + 1)].map((_, k) => [e0 + (e1 - e0) * k / m, n0 + (n1 - n0) * k / m]);
+    const raa = await hamta(xy, onProg);
+    return perStation(s, trädtoppar(raa), d / m);
+  }
+
+  return { TJANST, sweref, trädtoppar, perStation, hamta, langsLinje };
+})();
+if (typeof module !== 'undefined') module.exports = SKOG;
