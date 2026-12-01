@@ -2,6 +2,7 @@
 // Skogsstyrelsens öppna data: CC0. Underlag: Laserdata Nedladdning, skog © Lantmäteriet (CC BY 4.0).
 const SKOG = (() => {
   const TJANST = 'https://geodata.skogsstyrelsen.se/arcgis/rest/services/Publikt/Tradhojd_3_2/ImageServer';
+  const PROXY = 'api/tradhojd.php';
 
   // WGS84/SWEREF 99 (lat, lon i grader) → SWEREF 99 TM [E, N] med Gauss–Krügers formler (Lantmäteriet).
   const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), n = f / (2 - f), k0 = 0.9996, L0 = 15, FE = 500000;
@@ -53,9 +54,12 @@ const SKOG = (() => {
         geometry: JSON.stringify({ points: pts, spatialReference: { wkid: 3006 } }),
         geometryType: 'esriGeometryMultipoint', returnFirstValueOnly: 'true', interpolation: 'RSP_NearestNeighbor', f: 'json'
       });
-      const r = await fetch(TJANST + '/getSamples', { method: 'POST', body });
-      if (!r.ok) throw new Error('Skogsstyrelsen svarade ' + r.status);
-      const j = await r.json();
+      // Via ljudbanan.se:s proxy (Skogsstyrelsen tillåter inte direktanrop från webbläsare), annars direkt.
+      let r = null;
+      if (location.protocol.startsWith('http')) { try { r = await fetch(PROXY, { method: 'POST', body }); } catch { r = null; } if (r && r.status === 404) r = null; }
+      if (!r) r = await fetch(TJANST + '/getSamples', { method: 'POST', body });
+      let j; try { j = await r.json(); } catch { throw new Error('Skogsstyrelsen svarade ' + r.status); }
+      if (!r.ok && !j.error) throw new Error('Skogsstyrelsen svarade ' + r.status);
       if (j.error) throw new Error('Skogsstyrelsen: ' + (j.error.message || 'fel'));
       if (!Array.isArray(j.samples)) throw new Error('oväntat svar från Skogsstyrelsen');
       del.forEach(k => cache.set(k, 0));

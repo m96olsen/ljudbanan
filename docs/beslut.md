@@ -6,7 +6,7 @@
 - **Utseende:** samma stil som pangpriser.nu (layout "Mix 1"): svart sidhuvud, gul #FFD400, Archivo + Inter.
 - **Beräkning i webbläsaren:** modellen är portad till JavaScript (`public/assets/modell.js`) med samma formler som Excel-kalkylatorn och Python-skripten (Buller/Buller2/Buller3). Webbhotellet kan inte köra Python.
 - **Publicering:** GitHub Actions över SSH, samma upplägg som betteraim.
-- **Skog i punktberäkningen hämtas automatiskt** från Skogsstyrelsens trädhöjdsraster (`Publikt/Tradhojd_3_2/ImageServer`, operationen `getSamples`, 1 × 1 m, decimeter) var meter längs linjen, direkt från webbläsaren. Skogsstyrelsens öppna data är CC0; underlaget är Laserdata Nedladdning, skog © Lantmäteriet (CC BY 4.0), så båda anges. Trädtopp = 90:e percentilen i 7 m fönster där minst 30 % har träd ≥ 2 m. Egna skogspartier och ”ingen skog” finns kvar som val (`sk=auto|egen|ingen` i adressen).
+- **Skog i punktberäkningen hämtas automatiskt** från Skogsstyrelsens trädhöjdsraster (`Publikt/Tradhojd_3_2/ImageServer`, operationen `getSamples`, 1 × 1 m, decimeter) var meter längs linjen. Tjänsten tillåter inte direktanrop från webbläsare (CORS), så anropen går via `public/api/tradhojd.php`, som bara vidarebefordrar getSamples mot den fasta tjänsten. Diagnos: `/api/tradhojd.php?test=1`. Skogsstyrelsens öppna data är CC0; underlaget är Laserdata Nedladdning, skog © Lantmäteriet (CC BY 4.0), så båda anges. Trädtopp = 90:e percentilen i 7 m fönster där minst 30 % har träd ≥ 2 m. Egna skogspartier och ”ingen skog” finns kvar som val (`sk=auto|egen|ingen` i adressen).
 - Med demo-höjddata (ytmodell) kan skogen bli delvis dubbelräknad. Det försvinner när Lantmäteriets markhöjdmodell används.
 
 ## Öppna frågor
