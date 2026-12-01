@@ -12,7 +12,8 @@
 ## Öppna frågor
 
 1. **Höjddata från Lantmäteriet.** Markhöjdmodellen och Laserdata Nedladdning, skog är öppna data (CC BY 4.0), men nedladdning kräver inloggning. Frågan till Lantmäteriet: får en publik tjänst hämta data på begäran via ett konto, eller finns ett lämpligare API? Alternativ: ladda ner ett begränsat område i förväg och lägga upp det som egna filer.
-2. **Skog i spridningskartan.** Skogsstyrelsens trädhöjdsraster kan användas, men 36 strålar × 2 km ger ~72 000 punkter per karta. Kräver glesare sampling eller förberäknad skogsmask (t.ex. NMD).
+2. **Inloggning till Skogsstyrelsens trädhöjdstjänst.** `geodata.skogsstyrelsen.se/.../Tradhojd_3_2/ImageServer` svarar 401 – geodatatjänsten kräver konto trots CC0. Proxyn läser användare/lösenord från `~/.ljudbanan/skogsstyrelsen.php` på servern (utanför git och publiceringen). Alternativ: Skogsstyrelsens API för skogliga grunddata (CC0) eller nedladdade rasterfiler.
+3. **Skog i spridningskartan.** Skogsstyrelsens trädhöjdsraster kan användas, men 36 strålar × 2 km ger ~72 000 punkter per karta. Kräver glesare sampling eller förberäknad skogsmask (t.ex. NMD).
 3. **Kartunderlag i produktion.** OpenStreetMaps egna servrar är avsedda för lätt användning. Vid mer trafik: egen leverantör eller Lantmäteriets öppna visningstjänster.
 
 ## Källangivelse när Lantmäteriets data används

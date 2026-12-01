@@ -4,6 +4,15 @@
 // fasta tjänsten vidarebefordras – inga andra adresser eller operationer.
 // Test i webbläsaren:  /api/tradhojd.php?test=1
 declare(strict_types=1);
+ini_set('display_errors', '0');
+
+// Inloggning till Skogsstyrelsens geodatatjänster (om sådan krävs) läses från en fil UTANFÖR
+// det som publiceras, så att den aldrig hamnar i git: ~/.ljudbanan/skogsstyrelsen.php med
+//   <?php return ['user' => '...', 'pass' => '...'];
+$KONTO = [];
+foreach ([dirname(__DIR__, 2) . '/.ljudbanan/skogsstyrelsen.php', (getenv('HOME') ?: '') . '/.ljudbanan/skogsstyrelsen.php'] as $f) {
+    if ($f !== '/.ljudbanan/skogsstyrelsen.php' && is_readable($f)) { $KONTO = (array) include $f; break; }
+}
 
 const TJANST = 'https://geodata.skogsstyrelsen.se/arcgis/rest/services/Publikt/Tradhojd_3_2/ImageServer';
 const MAX_BODY = 64000;     // ca 400 punkter per anrop
@@ -20,6 +29,8 @@ function svara(int $status, array $data): never {
 }
 
 function hamta(string $url, ?string $post): array {
+    global $KONTO;
+    $auth = !empty($KONTO['user']) ? base64_encode($KONTO['user'] . ':' . ($KONTO['pass'] ?? '')) : null;
     if (function_exists('curl_init')) {
         $c = curl_init($url);
         curl_setopt_array($c, [
@@ -29,18 +40,22 @@ function hamta(string $url, ?string $post): array {
         if ($post !== null) {
             curl_setopt($c, CURLOPT_POST, true);
             curl_setopt($c, CURLOPT_POSTFIELDS, $post);
-            curl_setopt($c, CURLOPT_HTTPHEADER, ['Content-Type: application/x-www-form-urlencoded']);
         }
+        $hdr = $post !== null ? ['Content-Type: application/x-www-form-urlencoded'] : [];
+        if ($auth) $hdr[] = 'Authorization: Basic ' . $auth;
+        curl_setopt($c, CURLOPT_HTTPHEADER, $hdr);
         $body = curl_exec($c);
         $kod = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
         $fel = $body === false ? curl_error($c) : '';
-        curl_close($c);
         return [$kod, $body === false ? '' : $body, $fel];
     }
     $opts = ['http' => ['timeout' => TIMEOUT, 'ignore_errors' => true, 'user_agent' => 'ljudbanan.se/1.0',
         'method' => $post === null ? 'GET' : 'POST']];
     if ($post !== null) {
         $opts['http']['header'] = "Content-Type: application/x-www-form-urlencoded\r\n";
+    }
+    if ($auth) {
+        $opts['http']['header'] = ($opts['http']['header'] ?? '') . "Authorization: Basic $auth\r\n";
         $opts['http']['content'] = $post;
     }
     $body = @file_get_contents($url, false, stream_context_create($opts));
@@ -56,7 +71,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && isset($_GET['test'])) {
         'geometryType' => 'esriGeometryPoint', 'returnGeometry' => 'false', 'returnCatalogItems' => 'false', 'f' => 'json',
     ]);
     [$kod, $body, $fel] = hamta(TJANST . '/identify?' . $q, null);
-    svara($kod === 200 ? 200 : 502, ['tjanst_status' => $kod, 'fel' => $fel, 'svar' => json_decode($body, true) ?? substr($body, 0, 500)]);
+    svara($kod === 200 ? 200 : 502, ['tjanst_status' => $kod, 'inloggning' => !empty($KONTO['user']), 'fel' => $fel, 'svar' => json_decode($body, true) ?? substr($body, 0, 500)]);
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') svara(405, ['error' => ['message' => 'Endast POST']]);
@@ -83,5 +98,6 @@ $post = http_build_query([
     'interpolation' => 'RSP_NearestNeighbor', 'f' => 'json',
 ]);
 [$kod, $body, $fel] = hamta(TJANST . '/getSamples', $post);
+if ($kod === 401 || $kod === 403) svara(502, ['error' => ['message' => 'tjänsten kräver inloggning']]);
 if ($kod !== 200 || $body === '') svara(502, ['error' => ['message' => 'Skogsstyrelsen svarade ' . ($kod ?: $fel)]]);
 echo $body;
