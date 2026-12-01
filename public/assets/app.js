@@ -17,7 +17,7 @@ function lasHash() {
   if (ll('s')) S.skjut = ll('s'); if (ll('m')) S.mott = ll('m');
   if (p.has('r')) S.rikt = +p.get('r') || 0; if (p.has('v')) S.vapen = Math.min(VAPEN.length - 1, +p.get('v') || 0);
   if (p.has('g')) S.mark = p.get('g'); if (p.has('t')) S.terr = p.get('t');
-  if (p.has('rad')) S.radie = +p.get('rad'); if (p.has('n')) S.nivaer = p.get('n').split(',').map(Number).filter(isFinite);
+  if (p.has('rad')) S.radie = Math.min(2000, Math.max(500, Math.round((+p.get('rad') || 2000) / 500) * 500)); if (p.has('n')) S.nivaer = p.get('n').split(',').map(Number).filter(isFinite);
   if (p.has('f')) S.skog = p.get('f').split(';').map(x => x.split(',').map(Number)).filter(x => x.length === 3 && x.every(isFinite)).map(([a, b, c]) => ({ fran: a, till: b, hojd: c }));
   S.skogKalla = p.get('sk') || (p.has('f') ? 'egen' : 'auto');
   if (!['auto', 'egen', 'ingen'].includes(S.skogKalla)) S.skogKalla = 'auto';
@@ -204,7 +204,7 @@ function visaFlik(t) {
   $('rubrik').textContent = { punkt: 'Hur högt smäller det hos grannen?', karta: 'Hur långt hörs skjutbanan?', om: 'Så räknar Ljudbanan' }[t];
   $('ingress').textContent = { punkt: 'Räkna ut bullret från en skjutbana enligt Naturvårdsverkets modell – välj punkter direkt i kartan.', karta: 'Rita ut var ljudnivåerna når runt skjutplatsen – i alla riktningar.', om: 'Naturvårdsverkets beräkningsmodell för buller från finkalibriga vapen, meddelande 7/1984.' }[t];
   $('band').classList.toggle('hidden', om);
-  if (t === 'karta') { lagerKarta.addTo(map); legend && legend.addTo(map); skarmMk.remove(); map.setView(S.skjut, S.radie > 2000 ? 13 : 14); }
+  if (t === 'karta') { lagerKarta.addTo(map); legend && legend.addTo(map); skarmMk.remove(); map.setView(S.skjut, S.radie > 1500 ? 13 : 14); }
   else { lagerKarta.remove(); legend && legend.remove(); }
   if (!om) { setTimeout(() => map.invalidateSize(), 50); ritaGeometri(); uppdateraHint(); }
   if (t === 'punkt') { map.fitBounds([S.skjut, S.mott], { padding: [60, 60], maxZoom: 16 }); berakna(); }
