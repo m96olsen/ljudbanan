@@ -48,13 +48,21 @@ async function hojder(pts, onProg) {
   if (S.terr === 'platt') return pts.map(() => 0);
   const key = p => p[0].toFixed(5) + ',' + p[1].toFixed(5);
   const saknas = [...new Set(pts.map(key).filter(k => !hojdCache.has(k)))];
+  const paus = ms => new Promise(res => setTimeout(res, ms));
   for (let i = 0; i < saknas.length; i += 100) {
     const del = saknas.slice(i, i + 100), la = del.map(k => k.split(',')[0]), lo = del.map(k => k.split(',')[1]);
-    const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${la.join(',')}&longitude=${lo.join(',')}`);
-    if (!r.ok) throw new Error('höjdtjänsten svarade ' + r.status);
-    const j = await r.json(); if (!j.elevation) throw new Error('oväntat svar från höjdtjänsten');
+    const url = `https://api.open-meteo.com/v1/elevation?latitude=${la.join(',')}&longitude=${lo.join(',')}`;
+    let j = null;
+    for (let försök = 0; försök < 4; försök++) {
+      const r = await fetch(url);
+      if (r.ok) { j = await r.json(); break; }
+      if (r.status === 429 && försök < 3) { await paus(800 * (försök + 1)); continue; }
+      throw new Error('höjdtjänsten svarade ' + r.status);
+    }
+    if (!j || !j.elevation) throw new Error('oväntat svar från höjdtjänsten');
     del.forEach((k, n) => hojdCache.set(k, j.elevation[n]));
     onProg && onProg(Math.min(i + 100, saknas.length), saknas.length);
+    if (i + 100 < saknas.length) await paus(150);
   }
   return pts.map(p => hojdCache.get(key(p)));
 }
@@ -308,7 +316,7 @@ async function beraknaKarta() {
   if (!S.nivaer.length) { $('res-karta').innerHTML = '<div class="note">Lägg till minst en nivå att rita.</div>'; return; }
   const btn = $('btn-berakna'); btn.disabled = true; $('prog').classList.remove('hidden');
   const prog = (t, f) => { $('prog-txt').textContent = t; $('prog').firstElementChild.style.width = Math.round(f * 100) + '%'; };
-  const [namn, g, v] = VAPEN[S.vapen], R = S.radie, steg = 50;
+  const [namn, g, v] = VAPEN[S.vapen], R = S.radie, steg = R > 1000 ? 100 : 50;
   const vinklar = []; for (let a = 0; a < 360; a += S.steg) vinklar.push(a);
   const s = []; for (let x = 0; x <= R + 1; x += steg) s.push(x);
   const pts = vinklar.flatMap(a => s.map(x => x === 0 ? S.skjut : dest(S.skjut, a, x)));
@@ -364,7 +372,7 @@ async function beraknaKarta() {
     <div class="row" style="justify-content:space-between;margin:4px 10px 6px"><h2>Så långt når nivåerna</h2><span class="hint">${namn} · skjutriktning ${S.rikt}° · mark ${S.mark}${iskog ? ' · skog OSM' : ''}</span></div>
     <div style="overflow-x:auto"><table class="res"><thead><tr><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Nivå</th><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Når som längst</th><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Riktning</th></tr></thead><tbody>${tr}</tbody></table></div>
    </section>
-   <div class="note">Kartan visar för varje riktning nivån vid medvind i just den riktningen – alltså värsta fallet åt alla håll. ${iskog ? `Skog från OpenStreetMap med antagen trädhöjd ${fmt(S.tradH, 0)} m ingår (punkterna längs strålarna ligger med 50 m mellanrum).` : 'Skog ingår inte.'} Kurvorna visar det längsta avståndet i varje riktning; terrängskuggor närmare skjutplatsen syns därför inte som hål.</div>`;
+   <div class="note">Kartan visar för varje riktning nivån vid medvind i just den riktningen – alltså värsta fallet åt alla håll. ${iskog ? `Skog från OpenStreetMap med antagen trädhöjd ${fmt(S.tradH, 0)} m ingår (punkterna längs strålarna ligger med ${steg} m mellanrum).` : 'Skog ingår inte.'} Kurvorna visar det längsta avståndet i varje riktning; terrängskuggor närmare skjutplatsen syns därför inte som hål.</div>`;
   btn.disabled = false; $('prog').classList.add('hidden'); $('prog-txt').textContent = '';
 }
 
