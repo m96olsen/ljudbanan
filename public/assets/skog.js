@@ -120,20 +120,28 @@ const SKOG = (() => {
   // true för varje punkt [lat, lon] som ligger i skog
   const iSkog = (yt, pts) => pts.map(([la, lo]) => yt.some(f => la >= f.bb[0] && la <= f.bb[2] && lo >= f.bb[1] && lo <= f.bb[3] && inne(f.seg, la, lo)));
 
-  // Hämtar skogsytor inom rutan [syd, väst, nord, öst]
-  async function osmSkog(bbox) {
+  // Hämtar skogsytor inom rutan [syd, väst, nord, öst]. Båda Overpass-servrarna frågas
+  // parallellt och snabbaste svaret vinner; var och en avbryts efter en tidsgräns så att
+  // sidan aldrig hänger sig om en server är trög eller nere.
+  async function osmSkog(bbox, timeout = 30000) {
     const k = bbox.map(v => v.toFixed(4)).join(',');
     if (osmCache.has(k)) return osmCache.get(k);
-    const q = `[out:json][timeout:25];(way["landuse"="forest"](${k});way["natural"="wood"](${k});relation["landuse"="forest"](${k});relation["natural"="wood"](${k}););out geom;`;
-    let fel = '';
-    for (const url of OVERPASS) {
+    const q = `[out:json][timeout:25];(way["landuse"="forest"](${k});way["natural"="wood"](${k});relation["landuse"="forest"](${k});relation["natural"="wood"](${k}););out geom qt;`;
+    const fraga = async url => {
+      const ac = new AbortController(), tid = setTimeout(() => ac.abort(), timeout);
       try {
-        const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }) });
-        if (!r.ok) { fel = 'OpenStreetMap svarade ' + r.status; continue; }
-        const yt = ytor(await r.json()); osmCache.set(k, yt); return yt;
-      } catch (e) { fel = e.message || 'nätverksfel'; }
+        const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ac.signal });
+        if (!r.ok) throw new Error('OpenStreetMap svarade ' + r.status);
+        return ytor(await r.json());
+      } finally { clearTimeout(tid); }
+    };
+    let yt;
+    try { yt = await Promise.any(OVERPASS.map(fraga)); }
+    catch (e) {
+      const f = e && e.errors && e.errors[0];
+      throw new Error(f ? (f.name === 'AbortError' ? 'tidsgränsen nåddes' : f.message) : 'OpenStreetMap svarade inte');
     }
-    throw new Error(fel || 'okänt fel');
+    osmCache.set(k, yt); return yt;
   }
   const ruta = (pts, marg = 0.0005) => [Math.min(...pts.map(p => p[0])) - marg, Math.min(...pts.map(p => p[1])) - marg, Math.max(...pts.map(p => p[0])) + marg, Math.max(...pts.map(p => p[1])) + marg];
 
