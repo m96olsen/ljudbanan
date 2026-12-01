@@ -251,7 +251,7 @@ async function berakna() {
   if (S.skogKalla !== 'auto') return;
   // Steg 2: hämta skog (kort tidsgräns) och uppdatera
   let iskog = null, skogFel = '';
-  try { iskog = SKOG.iSkog(await SKOG.osmSkog(SKOG.ruta(pts), 12000), pts); }
+  try { iskog = SKOG.iSkog(await SKOG.osmSkog(SKOG.ruta(pts), 25000), pts); }
   catch (e) { skogFel = e.message || 'okänt fel'; }
   if (id !== kör) return;
   const topp = iskog && iskog.some(Boolean) ? iskog.map((val, i) => val ? z[i] + S.tradH : null) : null;

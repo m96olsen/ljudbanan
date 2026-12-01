@@ -9,9 +9,10 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 
 const SERVRAR = [
+    'https://overpass.private.coffee/api/interpreter',
     'https://overpass-api.de/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
-    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass.openstreetmap.fr/api/interpreter',
 ];
 const TIMEOUT = 40;
 const CACHE_TID = 30 * 24 * 3600;   // 30 dygn
@@ -72,14 +73,18 @@ $box = "{$r($s)},{$r($w)},{$r($n)},{$r($e)}";
 $cacheDir = sys_get_temp_dir() . '/ljudbanan_skog';
 @mkdir($cacheDir, 0700, true);
 $cacheFil = $cacheDir . '/' . md5($box) . '.json';
-if (is_readable($cacheFil) && time() - filemtime($cacheFil) < CACHE_TID) {
+$harCache = is_readable($cacheFil);
+if ($harCache && time() - filemtime($cacheFil) < CACHE_TID) {
     header('X-Cache: HIT');
     svara(200, file_get_contents($cacheFil));
 }
 
 $q = "[out:json][timeout:25];(way[\"landuse\"=\"forest\"]($box);way[\"natural\"=\"wood\"]($box);relation[\"landuse\"=\"forest\"]($box);relation[\"natural\"=\"wood\"]($box););out geom qt;";
 [$ok, $body] = overpass($q);
-if (!$ok) svara(502, ['error' => ['message' => 'OpenStreetMap svarade inte']]);
+if (!$ok) {
+    if ($harCache) { header('X-Cache: STALE'); svara(200, file_get_contents($cacheFil)); }   // hellre gammal skog än ingen
+    svara(502, ['error' => ['message' => 'OpenStreetMap svarade inte']]);
+}
 
 // Verifiera att svaret är giltig JSON innan vi cachar
 if (json_decode($body) === null) svara(502, ['error' => ['message' => 'ogiltigt svar från OpenStreetMap']]);
