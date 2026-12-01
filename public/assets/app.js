@@ -232,24 +232,34 @@ async function berakna() {
   const n = Math.min(100, Math.max(25, Math.ceil(d / 8)));
   const s = [...Array(n + 1)].map((_, i) => d * i / n);
   const pts = s.map(x => [S.skjut[0] + (S.mott[0] - S.skjut[0]) * x / d, S.skjut[1] + (S.mott[1] - S.skjut[1]) * x / d]);
-  let z, fel = '', iskog = null, skogFel = '';
-  const auto = S.skogKalla === 'auto';
-  const [rz, rt] = await Promise.allSettled([hojder(pts), auto ? SKOG.osmSkog(SKOG.ruta(pts)) : Promise.resolve(null)]);
+  let z, fel = '';
+  try { z = await hojder(pts); } catch (e) { fel = e.message; z = pts.map(() => 0); }
   if (id !== kör) return;
-  if (rz.status === 'fulfilled') z = rz.value; else { fel = rz.reason.message; z = pts.map(() => 0); }
-  if (rt.status === 'fulfilled') { if (rt.value) iskog = SKOG.iSkog(rt.value, pts); } else skogFel = rt.reason.message || 'okänt fel';
-  let topp = null;
-  if (iskog && iskog.some(Boolean)) topp = iskog.map((v, i) => v ? z[i] + S.tradH : null);
-  else if (S.skogKalla === 'egen' && S.skog.length) topp = s.map((x, i) => { const f = S.skog.filter(f => x >= Math.min(f.fran, f.till) && x <= Math.max(f.fran, f.till)); return f.length ? z[i] + Math.max(...f.map(f => f.hojd)) : null; });
-  const p = BM.profil(s, z, topp, S.hk, S.hm);
   const a = alfa(bäring(S.skjut, S.mott), S.rikt);
-  const r = BM.lm(v, g, a, d, p.h, p.he, p.ltot, S.mark);
-  if (p.idx > 0) skarmMk.setLatLng(pts[p.idx]).bindTooltip(`Terrängskärm, hₑ = ${fmt(p.he)} m`).addTo(map); else skarmMk.remove();
-  visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, iskog });
+  const egenTopp = () => (S.skogKalla === 'egen' && S.skog.length)
+    ? s.map((x, i) => { const f = S.skog.filter(f => x >= Math.min(f.fran, f.till) && x <= Math.max(f.fran, f.till)); return f.length ? z[i] + Math.max(...f.map(f => f.hojd)) : null; })
+    : null;
+  const rita = (topp, skogFel, iskog, pending) => {
+    if (id !== kör) return;
+    const p = BM.profil(s, z, topp, S.hk, S.hm);
+    const r = BM.lm(v, g, a, d, p.h, p.he, p.ltot, S.mark);
+    if (p.idx > 0) skarmMk.setLatLng(pts[p.idx]).bindTooltip(`Terrängskärm, hₑ = ${fmt(p.he)} m`).addTo(map); else skarmMk.remove();
+    visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto: S.skogKalla === 'auto', iskog, pending });
+  };
+  // Steg 1: visa ljudnivån direkt, utan att vänta på skogen
+  rita(egenTopp(), '', null, S.skogKalla === 'auto');
+  if (S.skogKalla !== 'auto') return;
+  // Steg 2: hämta skog (kort tidsgräns) och uppdatera
+  let iskog = null, skogFel = '';
+  try { iskog = SKOG.iSkog(await SKOG.osmSkog(SKOG.ruta(pts), 12000), pts); }
+  catch (e) { skogFel = e.message || 'okänt fel'; }
+  if (id !== kör) return;
+  const topp = iskog && iskog.some(Boolean) ? iskog.map((val, i) => val ? z[i] + S.tradH : null) : null;
+  rita(topp, skogFel, iskog, false);
 }
 
-function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, iskog }) {
-  const vegTxt = p.ltot > 0 ? `Effektivt skogsdjup ${fmtM(p.ltot)} m (kurva ${r.kurvaVeg})${auto ? `, skog enligt OpenStreetMap, antagen trädhöjd ${fmt(S.tradH, 0)} m` : ''}${r.tak ? ' – skärm + skog begränsas till −20 dBA' : ''}`
+function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, iskog, pending }) {
+  const vegTxt = pending ? 'Hämtar skog från OpenStreetMap …' : p.ltot > 0 ? `Effektivt skogsdjup ${fmtM(p.ltot)} m (kurva ${r.kurvaVeg})${auto ? `, skog enligt OpenStreetMap, antagen trädhöjd ${fmt(S.tradH, 0)} m` : ''}${r.tak ? ' – skärm + skog begränsas till −20 dBA' : ''}`
     : topp ? 'Skogen når inte 1 m över ljudbanan'
     : auto && iskog ? 'Ingen skog längs linjen enligt OpenStreetMap'
     : S.skogKalla === 'ingen' ? 'Skog räknas inte med' : 'Ingen skog angiven';
@@ -264,7 +274,7 @@ function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, iskog 
   const tr = rader.map(([a, b, c]) => `<tr><th scope="row">${a}</th><td>${b}</td><td class="v">${c}</td></tr>`).join('');
   $('res-punkt').innerHTML = `
   ${fel ? `<div class="note err" role="alert">Höjddata kunde inte hämtas (${fel}). Beräknat med plan mark.</div>` : ''}
-  ${skogFel ? `<div class="note err" role="alert">Skogsdata kunde inte hämtas från OpenStreetMap (${skogFel}). Beräknat utan skog – välj ”Egna skogspartier” för att ange skogen själv.</div>` : ''}
+  ${skogFel ? `<div class="note">Skogen kunde inte hämtas från OpenStreetMap just nu (${skogFel}). Ljudnivån ovan är beräknad utan skog. Välj ”Egna skogspartier” för att ange skogen själv.</div>` : ''}
   ${utanfor ? `<div class="note">Avståndet ${fmtM(d)} m ligger utanför modellens giltighetsområde 50–3000 m. Resultatet är inte tillförlitligt.</div>` : ''}
   <div class="cards">
    <section class="card" style="flex:1 1 240px;display:flex;flex-direction:column;gap:10px" aria-live="polite">

@@ -130,9 +130,12 @@ const SKOG = (() => {
     const fraga = async url => {
       const ac = new AbortController(), tid = setTimeout(() => ac.abort(), timeout);
       try {
-        const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ac.signal });
-        if (!r.ok) throw new Error('OpenStreetMap svarade ' + r.status);
-        return ytor(await r.json());
+        for (let försök = 0; ; försök++) {
+          const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ac.signal });
+          if (r.ok) return ytor(await r.json());
+          if (r.status >= 500 && försök < 1) { await new Promise(res => setTimeout(res, 1200)); continue; }
+          throw new Error('OpenStreetMap svarade ' + r.status);
+        }
       } finally { clearTimeout(tid); }
     };
     let yt;
