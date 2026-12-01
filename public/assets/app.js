@@ -263,6 +263,9 @@ function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, iskog,
     : topp ? 'Skogen når inte 1 m över ljudbanan'
     : auto && iskog ? 'Ingen skog längs linjen enligt OpenStreetMap'
     : S.skogKalla === 'ingen' ? 'Skog räknas inte med' : 'Ingen skog angiven';
+  const steg = [['Höjd', fel ? 'fel' : 'klar'], ['Beräkning', 'klar'], ['Skog', pending ? 'vantar' : skogFel ? 'fel' : 'klar']];
+  const stegTxt = { klar: 'klart', vantar: 'pågår', fel: 'ej klart' };
+  const stegHtml = `<div class="steg" role="img" aria-label="${steg.map(([n, st]) => n + ' ' + stegTxt[st]).join(', ')}">${steg.map(([n, st]) => `<i class="${st}" title="${n} – ${stegTxt[st]}"></i>`).join('')}<span>${pending ? 'Hämtar skog …' : 'Klart'}</span></div>`;
   const LM = Math.round(r.LM), utanfor = d < 50 || d > 3000;
   const rader = [
     ['L₁', `Utgångsvärde, ${namn}, α = ${Math.round(a)}°`, fmt(r.L1)],
@@ -280,6 +283,7 @@ function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, iskog,
    <section class="card" style="flex:1 1 240px;display:flex;flex-direction:column;gap:10px" aria-live="polite">
     <h2>Beräknad ljudnivå hos punkten</h2>
     <div class="big"><b>${LM}</b><span>dBA-I</span></div>
+    ${stegHtml}
     <p class="small" style="font-size:14px">Maximal ljudnivå per skott vid medvind. Osäkerhet ±5 dBA.</p>
     <div class="row" style="flex-wrap:wrap;margin-top:auto"><button class="btn" type="button" id="dela">Kopiera länk</button><button class="btn" type="button" onclick="window.print()">Skriv ut</button></div>
    </section>

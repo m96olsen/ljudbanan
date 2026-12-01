@@ -107,3 +107,12 @@ footer.fot .in{padding-top:18px;padding-bottom:28px;display:flex;flex-wrap:wrap;
 .progress{height:8px;background:#EEE;border-radius:4px;overflow:hidden;flex:1 1 200px;border:1px solid #111}
 .progress div{height:100%;background:var(--gul);width:0}
 @media (max-width:760px){.in{padding:0 14px}.hero .in{padding-top:28px;padding-bottom:34px}.formkort{box-shadow:5px 5px 0 #111;padding:14px}#karta{height:380px}.big b{font-size:56px}.wrap{padding:28px 14px 16px}.btn.primary{width:100%}}
+
+.steg{display:flex;align-items:center;gap:6px;margin:-2px 0 2px}
+.steg i{height:5px;flex:1;border-radius:3px;background:#DADDD8;transition:background .3s}
+.steg i.klar{background:#4F9D51}
+.steg i.fel{background:#D7A52B}
+.steg i.vantar{background:#DADDD8;animation:stegpuls 1s ease-in-out infinite}
+.steg span{flex:0 0 auto;font-size:12px;color:#5B615C;font-weight:600}
+@keyframes stegpuls{0%,100%{opacity:1}50%{opacity:.4}}
+@media (prefers-reduced-motion:reduce){.steg i.vantar{animation:none}}
