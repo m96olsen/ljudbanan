@@ -69,9 +69,12 @@
     <div class="fld" style="flex:1"><label for="in-hm" class="hint">Mottagare</label><input type="number" id="in-hm" step="0.1" min="0"></div></div></div>
    <div class="fld" id="skog-fld"><span class="lbl" id="skogk-lbl">Skog längs linjen</span>
     <div class="radio" role="radiogroup" aria-labelledby="skogk-lbl">
-     <label><input type="radio" name="skogk" value="auto" checked><span>Automatisk<br><span class="hint">Skogsstyrelsens trädhöjdskarta från laserdata, 1 m</span></span></label>
+     <label><input type="radio" name="skogk" value="auto" checked><span>Automatisk<br><span class="hint">Skogsytor från OpenStreetMap med antagen trädhöjd</span></span></label>
      <label><input type="radio" name="skogk" value="egen"><span>Egna skogspartier<br><span class="hint">Ange sträckor och trädhöjd själv</span></span></label>
      <label><input type="radio" name="skogk" value="ingen"><span>Ingen skog</span></label></div>
+    <div id="skog-auto" class="fld"><label for="in-tradh">Antagen trädhöjd (m)</label><input type="number" id="in-tradh" min="2" max="40" step="1" style="max-width:110px">
+     <span class="hint">OpenStreetMap visar var skogen finns, inte hur hög den är. Vuxen barrskog är ofta 18–25 m.</span></div>
+    <span class="hint" id="skog-karta-hint" hidden>Egna skogspartier gäller bara punktberäkningen – spridningskartan ritas utan skog.</span>
     <div id="skog-egen" class="fld" hidden>
     <table class="skog"><thead><tr><th scope="col">Från (m)</th><th scope="col">Till (m)</th><th scope="col">Trädhöjd (m)</th><th><span class="sr">Ta bort</span></th></tr></thead><tbody id="skog-rows"></tbody></table>
     <button class="btn" id="add-skog" type="button" style="align-self:flex-start">+ Lägg till skogsparti</button>
@@ -97,20 +100,20 @@
 <h2>Förutsättningar</h2>
 <ul><li>+15 °C, 70 % relativ luftfuktighet, sommar och medvind från skytt mot mottagare.</li><li>Giltigt för avstånd 50–3000 m.</li><li>Osäkerhet ±5 dBA jämfört med fältmätningar.</li><li>Utgångsvärden finns för 0°, 45°, 90°, 135° och 180° mot skjutriktningen. Mellanliggande vinklar interpoleras linjärt.</li></ul>
 <h2>Terräng och skog</h2>
-<p>Skärmen placeras där terrängen ger störst effektiv skärmhöjd hₑ. Endast en skärm används. Skogen räknas där trädtopparna når minst 1 m över ljudbanan; vid terrängskärm konstrueras ljudbanan om så att den passerar skärmens krön.</p>
-<p>Trädhöjden hämtas automatiskt ur Skogsstyrelsens trädhöjdskarta (1 × 1 m, från Lantmäteriets laserskanning) var meter längs linjen. Som trädtopp används 90:e percentilen i ett 7 m fönster, och bara där minst 30 % av fönstret har träd över 2 m – så räknas inte enstaka träd, stolpar eller ledningar som skog. Kartan visar höjden vid skanningstillfället, så avverkning efter det syns inte, och laserdata återger oftast inte trädens verkliga övre höjd. Skogen kan också anges manuellt.</p>
+<p>Skärmen placeras där terrängen ger störst effektiv skärmhöjd hₑ. Endast en skärm används. Skogen räknas där trädtopparna når minst 1 m över ljudbanan, i både punktberäkningen och spridningskartan; vid terrängskärm konstrueras ljudbanan om så att den passerar skärmens krön.</p>
+<p>Skogen hämtas automatiskt ur OpenStreetMap (ytor märkta som skog). OpenStreetMap anger var skogen finns men inte hur hög den är, så trädhöjden är ett antagande som du själv kan ändra. Kalhyggen och ungskog kan vara markerade som skog, och skogsgränser kan vara ungefärliga. Skogen kan också anges manuellt i punktberäkningen. En senare version ska hämta verklig trädhöjd ur laserdata.</p>
 <h2>Spridningskartan</h2>
 <p>L<sub>M</sub> beräknas längs strålar ut från skjutplatsen. För varje nivå ritas det längsta avstånd där nivån uppnås i varje riktning. Kartan visar medvind i varje riktning, alltså värsta fallet åt alla håll – inte ett enskilt väderläge. Samma marksituation används åt alla håll.</p>
 <h2>Testversionens begränsningar</h2>
-<ul><li>Höjddata kommer från Copernicus DEM (90 m rutor) via Open-Meteo. Det är en ytmodell: skog och byggnader ingår i höjden och kan därför räknas som terrängskärm. Den riktiga versionen ska använda Lantmäteriets markhöjdmodell (1 m, bar mark).</li><li>Skog hämtas automatiskt (eller anges manuellt) i punktberäkningen men ingår inte i spridningskartan.</li><li>Byggnader, plank och vallar ingår inte.</li></ul>
+<ul><li>Höjddata kommer från Copernicus DEM (90 m rutor) via Open-Meteo. Det är en ytmodell: skog och byggnader ingår i höjden och kan därför räknas som terrängskärm. Den riktiga versionen ska använda Lantmäteriets markhöjdmodell (1 m, bar mark).</li><li>Skog hämtas från OpenStreetMap med antagen trädhöjd, eller anges manuellt i punktberäkningen.</li><li>Byggnader, plank och vallar ingår inte.</li></ul>
 <h2>Källor</h2>
-<p>Kartbild © OpenStreetMap-bidragsgivare. Topografisk karta och flygfoto © Esri med dataleverantörer. Demo-höjddata: Copernicus DEM GLO-90 via Open-Meteo. Trädhöjd: Skogsstyrelsen (öppna data, CC0), framtagen ur Laserdata Nedladdning, skog © Lantmäteriet (CC BY 4.0), bearbetad av ljudbanan.se. Beräkningsmodell: Naturvårdsverket, meddelande 7/1984.</p>
+<p>Kartbild © OpenStreetMap-bidragsgivare. Topografisk karta och flygfoto © Esri med dataleverantörer. Demo-höjddata: Copernicus DEM GLO-90 via Open-Meteo. Skogsytor: © OpenStreetMap-bidragsgivare (ODbL), via Overpass API. Beräkningsmodell: Naturvårdsverket, meddelande 7/1984.</p>
 </article>
 <section class="band" id="band"><div>
 <div><h3>Hur räknas det?</h3><p>Naturvårdsverkets modell för finkalibriga vapen: utgångsvärde, avståndsdämpning, terrängskärm, mark och skog. Medvind och ±5 dBA osäkerhet.</p></div>
 <button type="button" id="band-om">Läs om metoden</button>
 </div></section>
-<footer class="fot"><div class="in"><span>© 2026 ljudbanan.se</span><span>Kartor © OpenStreetMap-bidragsgivare · © Esri · Trädhöjd: Skogsstyrelsen, © Lantmäteriet · Beräkningsmodell: Naturvårdsverket</span></div></footer>
+<footer class="fot"><div class="in"><span>© 2026 ljudbanan.se</span><span>Kartor © OpenStreetMap-bidragsgivare · © Esri · Beräkningsmodell: Naturvårdsverket</span></div></footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="assets/modell.js"></script>

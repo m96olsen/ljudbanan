@@ -8,7 +8,7 @@ const NIVA_FARG = [['#F2C14E', '#9A6B00'], ['#E8843A', '#9C4A12'], ['#C8432B', '
 
 // ---------- Tillstånd ----------
 const S = { tab: 'punkt', skjut: [57.67142, 11.94346], mott: [57.67390, 11.94276], rikt: 350, vapen: 0, mark: 'A', terr: 'demo',
-  hk: 1.5, hm: 1.5, skog: [], skogKalla: 'auto', radie: 2000, nivaer: [55, 65, 70], steg: 10 };
+  hk: 1.5, hm: 1.5, skog: [], skogKalla: 'auto', tradH: 18, radie: 2000, nivaer: [55, 65, 70], steg: 10 };
 const pick = { mode: null };
 
 function lasHash() {
@@ -21,13 +21,14 @@ function lasHash() {
   if (p.has('f')) S.skog = p.get('f').split(';').map(x => x.split(',').map(Number)).filter(x => x.length === 3 && x.every(isFinite)).map(([a, b, c]) => ({ fran: a, till: b, hojd: c }));
   S.skogKalla = p.get('sk') || (p.has('f') ? 'egen' : 'auto');
   if (!['auto', 'egen', 'ingen'].includes(S.skogKalla)) S.skogKalla = 'auto';
+  if (p.has('th')) S.tradH = Math.min(40, Math.max(2, +p.get('th') || 18));
   if (p.get('tab')) S.tab = p.get('tab');
   if (!['demo', 'platt'].includes(S.terr)) S.terr = 'demo';
   if (!'ABCDEF'.includes(S.mark) || S.mark.length !== 1) S.mark = 'A';
 }
 function skrivHash() {
   const p = new URLSearchParams({ tab: S.tab, s: S.skjut.map(v => v.toFixed(5)).join(','), m: S.mott.map(v => v.toFixed(5)).join(','),
-    r: S.rikt, v: S.vapen, g: S.mark, t: S.terr, sk: S.skogKalla, rad: S.radie, n: S.nivaer.join(',') });
+    r: S.rikt, v: S.vapen, g: S.mark, t: S.terr, sk: S.skogKalla, th: S.tradH, rad: S.radie, n: S.nivaer.join(',') });
   if (S.skogKalla === 'egen' && S.skog.length) p.set('f', S.skog.map(f => [f.fran, f.till, f.hojd].join(',')).join(';'));
   history.replaceState(null, '', '#' + p.toString());
 }
@@ -137,7 +138,7 @@ function synkaFalt() {
   $('in-vapen').value = S.vapen; $('in-mark').value = S.mark; $('in-hk').value = S.hk; $('in-hm').value = S.hm; $('in-radie').value = S.radie;
   $('in-steg').value = S.steg;
   document.querySelector(`input[name=terr][value=${S.terr}]`).checked = true;
-  document.querySelector(`input[name=skogk][value=${S.skogKalla}]`).checked = true; $('skog-egen').hidden = S.skogKalla !== 'egen';
+  document.querySelector(`input[name=skogk][value=${S.skogKalla}]`).checked = true; visaSkogVal(); $('in-tradh').value = S.tradH;
   const [, g, v] = VAPEN[S.vapen];
   $('vapen-hint').textContent = `Vapengrupp ${g} · L₁ = ${v.join(' / ')} dBA vid 0/45/90/135/180°`;
   ritaChips(); ritaSkog(); ritaGeometri();
@@ -154,7 +155,13 @@ $('in-hm').addEventListener('input', () => { S.hm = Math.max(0, +$('in-hm').valu
 $('in-radie').addEventListener('change', () => { S.radie = +$('in-radie').value; ritaGeometri(); skrivHash(); });
 $('in-steg').addEventListener('change', () => { S.steg = +$('in-steg').value; });
 document.querySelectorAll('input[name=terr]').forEach(r => r.addEventListener('change', () => { S.terr = r.value; andrat(); }));
-document.querySelectorAll('input[name=skogk]').forEach(r => r.addEventListener('change', () => { S.skogKalla = r.value; $('skog-egen').hidden = r.value !== 'egen'; andrat(); }));
+document.querySelectorAll('input[name=skogk]').forEach(r => r.addEventListener('change', () => { S.skogKalla = r.value; visaSkogVal(); andrat(); }));
+$('in-tradh').addEventListener('input', () => { const v = +$('in-tradh').value; if (v >= 2 && v <= 40) { S.tradH = v; andrat(); } });
+function visaSkogVal() {
+  $('skog-egen').hidden = S.skogKalla !== 'egen' || S.tab !== 'punkt';
+  $('skog-auto').hidden = S.skogKalla !== 'auto';
+  $('skog-karta-hint').hidden = !(S.skogKalla === 'egen' && S.tab === 'karta');
+}
 $('pick-skjut').onclick = () => setPick('skjut'); $('pick-mott').onclick = () => setPick('mott'); $('pick-rikt').onclick = () => setPick('rikt');
 
 function ritaChips() {
@@ -190,7 +197,7 @@ function visaFlik(t) {
   ['punkt', 'karta', 'om'].forEach(x => $('tab-' + x).setAttribute('aria-selected', x === t));
   const om = t === 'om';
   $('panel').classList.toggle('hidden', om); $('content').classList.toggle('hidden', om); $('om').classList.toggle('hidden', !om);
-  $('sec-mott').hidden = t !== 'punkt'; $('skog-fld').classList.toggle('hidden', t !== 'punkt');
+  $('sec-mott').hidden = t !== 'punkt'; visaSkogVal();
   $('sec-karta').hidden = t !== 'karta';
   $('res-punkt').classList.toggle('hidden', t !== 'punkt'); $('res-karta').classList.toggle('hidden', t !== 'karta');
   $('btn-berakna').textContent = t === 'karta' ? 'Rita spridningskartan' : 'Beräkna ljudnivån';
@@ -217,26 +224,26 @@ async function berakna() {
   const n = Math.min(100, Math.max(25, Math.ceil(d / 8)));
   const s = [...Array(n + 1)].map((_, i) => d * i / n);
   const pts = s.map(x => [S.skjut[0] + (S.mott[0] - S.skjut[0]) * x / d, S.skjut[1] + (S.mott[1] - S.skjut[1]) * x / d]);
-  let z, fel = '', th = null, skogFel = '';
-  const auto = S.skogKalla === 'auto' && d <= 3500;
-  const [rz, rt] = await Promise.allSettled([hojder(pts), auto ? SKOG.langsLinje(S.skjut, S.mott, d, s) : Promise.resolve(null)]);
+  let z, fel = '', iskog = null, skogFel = '';
+  const auto = S.skogKalla === 'auto';
+  const [rz, rt] = await Promise.allSettled([hojder(pts), auto ? SKOG.osmSkog(SKOG.ruta(pts)) : Promise.resolve(null)]);
   if (id !== kör) return;
   if (rz.status === 'fulfilled') z = rz.value; else { fel = rz.reason.message; z = pts.map(() => 0); }
-  if (rt.status === 'fulfilled') th = rt.value; else skogFel = rt.reason.message || 'okänt fel';
+  if (rt.status === 'fulfilled') { if (rt.value) iskog = SKOG.iSkog(rt.value, pts); } else skogFel = rt.reason.message || 'okänt fel';
   let topp = null;
-  if (th && th.some(t => t >= 2)) topp = th.map((t, i) => t >= 2 ? z[i] + t : null);
+  if (iskog && iskog.some(Boolean)) topp = iskog.map((v, i) => v ? z[i] + S.tradH : null);
   else if (S.skogKalla === 'egen' && S.skog.length) topp = s.map((x, i) => { const f = S.skog.filter(f => x >= Math.min(f.fran, f.till) && x <= Math.max(f.fran, f.till)); return f.length ? z[i] + Math.max(...f.map(f => f.hojd)) : null; });
   const p = BM.profil(s, z, topp, S.hk, S.hm);
   const a = alfa(bäring(S.skjut, S.mott), S.rikt);
   const r = BM.lm(v, g, a, d, p.h, p.he, p.ltot, S.mark);
   if (p.idx > 0) skarmMk.setLatLng(pts[p.idx]).bindTooltip(`Terrängskärm, hₑ = ${fmt(p.he)} m`).addTo(map); else skarmMk.remove();
-  visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, th });
+  visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, iskog });
 }
 
-function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, th }) {
-  const vegTxt = p.ltot > 0 ? `Effektivt skogsdjup ${fmtM(p.ltot)} m (kurva ${r.kurvaVeg})${auto ? ', trädhöjd från Skogsstyrelsen' : ''}${r.tak ? ' – skärm + skog begränsas till −20 dBA' : ''}`
+function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, iskog }) {
+  const vegTxt = p.ltot > 0 ? `Effektivt skogsdjup ${fmtM(p.ltot)} m (kurva ${r.kurvaVeg})${auto ? `, skog enligt OpenStreetMap, antagen trädhöjd ${fmt(S.tradH, 0)} m` : ''}${r.tak ? ' – skärm + skog begränsas till −20 dBA' : ''}`
     : topp ? 'Skogen når inte 1 m över ljudbanan'
-    : auto && th ? 'Ingen skog längs linjen enligt Skogsstyrelsens trädhöjdskarta'
+    : auto && iskog ? 'Ingen skog längs linjen enligt OpenStreetMap'
     : S.skogKalla === 'ingen' ? 'Skog räknas inte med' : 'Ingen skog angiven';
   const LM = Math.round(r.LM), utanfor = d < 50 || d > 3000;
   const rader = [
@@ -249,8 +256,7 @@ function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, th }) 
   const tr = rader.map(([a, b, c]) => `<tr><th scope="row">${a}</th><td>${b}</td><td class="v">${c}</td></tr>`).join('');
   $('res-punkt').innerHTML = `
   ${fel ? `<div class="note err" role="alert">Höjddata kunde inte hämtas (${fel}). Beräknat med plan mark.</div>` : ''}
-  ${skogFel ? `<div class="note err" role="alert">Trädhöjd kunde inte hämtas från Skogsstyrelsen (${skogFel}). Beräknat utan skog – välj ”Egna skogspartier” för att ange skogen själv.</div>` : ''}
-  ${S.skogKalla === 'auto' && d > 3500 ? '<div class="note">Automatisk skog hämtas bara för avstånd upp till 3,5 km.</div>' : ''}
+  ${skogFel ? `<div class="note err" role="alert">Skogsdata kunde inte hämtas från OpenStreetMap (${skogFel}). Beräknat utan skog – välj ”Egna skogspartier” för att ange skogen själv.</div>` : ''}
   ${utanfor ? `<div class="note">Avståndet ${fmtM(d)} m ligger utanför modellens giltighetsområde 50–3000 m. Resultatet är inte tillförlitligt.</div>` : ''}
   <div class="cards">
    <section class="card" style="flex:1 1 240px;display:flex;flex-direction:column;gap:10px" aria-live="polite">
@@ -268,10 +274,10 @@ function visaPunkt({ d, a, r, p, s, z, topp, namn, g, fel, skogFel, auto, th }) 
   </div>
   <section class="card" style="display:flex;flex-direction:column;gap:12px">
    <div class="row" style="justify-content:space-between;flex-wrap:wrap"><h2>Ljudbana och markprofil</h2>
-    <div class="legend"><span><i style="border-top:2px solid #7A5C33"></i>Mark</span><span><i style="border-top:2px dashed #56605A"></i>Siktlinje</span><span><i style="border-top:3px solid #E4572E"></i>Ljudbana</span>${topp ? `<span><i style="border-top:6px solid #9CC59A"></i>Trädtoppar${auto ? ' (Skogsstyrelsen)' : ''}</span>` : ''}</div></div>
+    <div class="legend"><span><i style="border-top:2px solid #7A5C33"></i>Mark</span><span><i style="border-top:2px dashed #56605A"></i>Siktlinje</span><span><i style="border-top:3px solid #E4572E"></i>Ljudbana</span>${topp ? `<span><i style="border-top:6px solid #9CC59A"></i>Trädtoppar${auto ? ' (OSM, antagen höjd)' : ''}</span>` : ''}</div></div>
    ${profilSvg(s, z, p, topp)}
    ${S.terr === 'demo' && !fel ? `<p class="small">Demo-höjddata (90 m rutor) är en ytmodell där skog och byggnader delvis ingår i höjden. Skog kan därför räknas som terrängskärm, och små kullar jämnas ut.${topp ? ' Eftersom trädhöjden läggs ovanpå kan skogens dämpning bli något överskattad.' : ''} Den riktiga versionen använder Lantmäteriets markhöjdmodell (1 m, bar mark).</p>` : ''}
-   ${topp && auto ? '<p class="small">Trädhöjd: Skogsstyrelsen, framtagen ur Laserdata Nedladdning, skog © Lantmäteriet (CC BY 4.0). Bearbetad: trädtoppar som 90:e percentilen i 7 m fönster längs linjen.</p>' : ''}
+   ${topp && auto ? `<p class="small">Skogsytor: © OpenStreetMap-bidragsgivare. OpenStreetMap visar var skogen finns men inte hur hög den är – trädhöjden ${fmt(S.tradH, 0)} m är antagen och kan ändras under ”Mark, terräng och skog”. Kalhyggen kan vara markerade som skog.</p>` : ''}
   </section>`;
   $('dela').onclick = async e => { try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Länk kopierad'; } catch { e.target.textContent = 'Kopiera adressfältet'; } setTimeout(() => e.target.textContent = 'Kopiera länk', 2000); };
 }
@@ -306,17 +312,24 @@ async function beraknaKarta() {
   const vinklar = []; for (let a = 0; a < 360; a += S.steg) vinklar.push(a);
   const s = []; for (let x = 0; x <= R + 1; x += steg) s.push(x);
   const pts = vinklar.flatMap(a => s.map(x => x === 0 ? S.skjut : dest(S.skjut, a, x)));
-  let z, fel = '';
-  try { z = await hojder(pts, (k, n) => prog(`Hämtar höjddata ${k} av ${n} punkter …`, 0.8 * k / n)); }
+  let z, fel = '', iskog = null, skogFel = '';
+  try { z = await hojder(pts, (k, n) => prog(`Hämtar höjddata ${k} av ${n} punkter …`, 0.7 * k / n)); }
   catch (e) { fel = e.message; z = pts.map(() => 0); }
+  if (S.skogKalla === 'auto') {
+    prog('Hämtar skog från OpenStreetMap …', 0.72);
+    try { const yt = await SKOG.osmSkog(SKOG.ruta([dest(S.skjut, 0, R), dest(S.skjut, 90, R), dest(S.skjut, 180, R), dest(S.skjut, 270, R)], 0.001)); prog('Lägger in skog …', 0.8); await new Promise(r => setTimeout(r)); iskog = SKOG.iSkog(yt, pts); }
+    catch (e) { skogFel = e.message || 'okänt fel'; }
+  }
   prog('Beräknar ljudnivåer …', 0.85); await new Promise(r => setTimeout(r));
   const nivaer = [...S.nivaer].sort((a, b) => a - b), resultat = nivaer.map(() => ({ max: 0, brg: 0, nar: false, radier: [] }));
   vinklar.forEach((ang, k) => {
     const zz = z.slice(k * s.length, (k + 1) * s.length), a = alfa(ang, S.rikt), L = [null];
+    const sk = iskog ? iskog.slice(k * s.length, (k + 1) * s.length) : null;
+    const tt = sk && sk.some(Boolean) ? zz.map((h, i) => sk[i] ? h + S.tradH : null) : null;
     for (let j = 1; j < s.length; j++) {
       if (s[j] < 50) { L.push(null); continue; }
-      const p = BM.profil(s.slice(0, j + 1), zz.slice(0, j + 1), null, S.hk, S.hm);
-      L.push(BM.lm(v, g, a, s[j], p.h, p.he, 0, S.mark).LM);
+      const p = BM.profil(s.slice(0, j + 1), zz.slice(0, j + 1), tt ? tt.slice(0, j + 1) : null, S.hk, S.hm);
+      L.push(BM.lm(v, g, a, s[j], p.h, p.he, p.ltot, S.mark).LM);
     }
     nivaer.forEach((n, i) => {
       let r = 0;
@@ -346,11 +359,12 @@ async function beraknaKarta() {
   const tr = nivaer.map((n, i) => ({ n, r: resultat[i] })).reverse().map(({ n, r }) => `<tr><th scope="row">${n} dBA</th><td class="v" style="text-align:left">${r.max ? fmtM(r.max) + ' m' : '–'}</td><td>${r.max ? kompass(r.brg) + ' (' + r.brg + '°)' : 'Nås inte utanför 50 m'}${r.nar ? ' · <b style="color:#A3271B">når beräkningsgränsen – öka radien</b>' : ''}</td></tr>`).join('');
   $('res-karta').innerHTML = `
    ${fel ? `<div class="note err" role="alert">Höjddata kunde inte hämtas (${fel}). Beräknat med plan mark.</div>` : ''}
+   ${skogFel ? `<div class="note err" role="alert">Skogsdata kunde inte hämtas från OpenStreetMap (${skogFel}). Kartan är ritad utan skog.</div>` : ''}
    <section class="card" style="padding:14px 10px">
-    <div class="row" style="justify-content:space-between;margin:4px 10px 6px"><h2>Så långt når nivåerna</h2><span class="hint">${namn} · skjutriktning ${S.rikt}° · mark ${S.mark}</span></div>
+    <div class="row" style="justify-content:space-between;margin:4px 10px 6px"><h2>Så långt når nivåerna</h2><span class="hint">${namn} · skjutriktning ${S.rikt}° · mark ${S.mark}${iskog ? ' · skog OSM' : ''}</span></div>
     <div style="overflow-x:auto"><table class="res"><thead><tr><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Nivå</th><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Når som längst</th><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Riktning</th></tr></thead><tbody>${tr}</tbody></table></div>
    </section>
-   <div class="note">Kartan visar för varje riktning nivån vid medvind i just den riktningen – alltså värsta fallet åt alla håll. Skog ingår inte i testversionens spridningskarta. Kurvorna visar det längsta avståndet i varje riktning; terrängskuggor närmare skjutplatsen syns därför inte som hål.</div>`;
+   <div class="note">Kartan visar för varje riktning nivån vid medvind i just den riktningen – alltså värsta fallet åt alla håll. ${iskog ? `Skog från OpenStreetMap med antagen trädhöjd ${fmt(S.tradH, 0)} m ingår (punkterna längs strålarna ligger med 50 m mellanrum).` : 'Skog ingår inte.'} Kurvorna visar det längsta avståndet i varje riktning; terrängskuggor närmare skjutplatsen syns därför inte som hål.</div>`;
   btn.disabled = false; $('prog').classList.add('hidden'); $('prog-txt').textContent = '';
 }
 

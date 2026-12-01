@@ -1,4 +1,5 @@
-// Trädhöjd längs en linje från Skogsstyrelsens trädhöjdsraster (Laserdata skog, 1 × 1 m, decimeter).
+// Skog längs en linje. Används nu: skogsytor från OpenStreetMap (antagen trädhöjd).
+// Förberett: Skogsstyrelsens trädhöjdsraster (Laserdata skog, 1 × 1 m, decimeter) – kräver konto.
 // Skogsstyrelsens öppna data: CC0. Underlag: Laserdata Nedladdning, skog © Lantmäteriet (CC BY 4.0).
 const SKOG = (() => {
   const TJANST = 'https://geodata.skogsstyrelsen.se/arcgis/rest/services/Publikt/Tradhojd_3_2/ImageServer';
@@ -82,6 +83,60 @@ const SKOG = (() => {
     return perStation(s, trädtoppar(raa), d / m);
   }
 
-  return { TJANST, sweref, trädtoppar, perStation, hamta, langsLinje };
+  // ---------- OpenStreetMap: skogsytor (landuse=forest, natural=wood) via Overpass ----------
+  // Ger var skogen finns, inte hur hög den är. © OpenStreetMap-bidragsgivare, ODbL.
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const osmCache = new Map();
+
+  // Overpass-svar → ytor med omslutande ruta och kantsegment [lat1, lon1, lat2, lon2].
+  // Multipolygoner behöver inte sättas ihop till ringar: jämn/udda-regeln över alla
+  // yttre och inre kanter ger rätt svar, och hål (inner) räknas automatiskt bort.
+  function ytor(j) {
+    const out = [];
+    for (const el of (j && j.elements) || []) {
+      let ringar;
+      if (el.type === 'way') {
+        const g = el.geometry || [];
+        if (g.length < 4 || g[0].lat !== g[g.length - 1].lat || g[0].lon !== g[g.length - 1].lon) continue;
+        ringar = [g];
+      } else if (el.type === 'relation') {
+        ringar = (el.members || []).filter(m => m.type === 'way' && Array.isArray(m.geometry) && m.role !== 'subarea').map(m => m.geometry);
+      } else continue;
+      const seg = [], bb = [90, 180, -90, -180];
+      for (const g of ringar) for (let i = 0; i < g.length; i++) {
+        const q = g[i]; if (!q) continue;
+        bb[0] = Math.min(bb[0], q.lat); bb[1] = Math.min(bb[1], q.lon); bb[2] = Math.max(bb[2], q.lat); bb[3] = Math.max(bb[3], q.lon);
+        if (i && g[i - 1]) seg.push([g[i - 1].lat, g[i - 1].lon, q.lat, q.lon]);
+      }
+      if (seg.length >= 3) out.push({ bb, seg });
+    }
+    return out;
+  }
+  function inne(seg, y, x) {
+    let c = false;
+    for (const [y1, x1, y2, x2] of seg) if ((y1 > y) !== (y2 > y) && x < x1 + (y - y1) * (x2 - x1) / (y2 - y1)) c = !c;
+    return c;
+  }
+  // true för varje punkt [lat, lon] som ligger i skog
+  const iSkog = (yt, pts) => pts.map(([la, lo]) => yt.some(f => la >= f.bb[0] && la <= f.bb[2] && lo >= f.bb[1] && lo <= f.bb[3] && inne(f.seg, la, lo)));
+
+  // Hämtar skogsytor inom rutan [syd, väst, nord, öst]
+  async function osmSkog(bbox) {
+    const k = bbox.map(v => v.toFixed(4)).join(',');
+    if (osmCache.has(k)) return osmCache.get(k);
+    const q = `[out:json][timeout:25];(way["landuse"="forest"](${k});way["natural"="wood"](${k});relation["landuse"="forest"](${k});relation["natural"="wood"](${k}););out geom;`;
+    let fel = '';
+    for (const url of OVERPASS) {
+      try {
+        const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }) });
+        if (!r.ok) { fel = 'OpenStreetMap svarade ' + r.status; continue; }
+        const yt = ytor(await r.json()); osmCache.set(k, yt); return yt;
+      } catch (e) { fel = e.message || 'nätverksfel'; }
+    }
+    throw new Error(fel || 'okänt fel');
+  }
+  const ruta = (pts, marg = 0.0005) => [Math.min(...pts.map(p => p[0])) - marg, Math.min(...pts.map(p => p[1])) - marg, Math.max(...pts.map(p => p[0])) + marg, Math.max(...pts.map(p => p[1])) + marg];
+
+  return { TJANST, sweref, trädtoppar, perStation, hamta, langsLinje, ytor, iSkog, osmSkog, ruta };
 })();
 if (typeof module !== 'undefined') module.exports = SKOG;

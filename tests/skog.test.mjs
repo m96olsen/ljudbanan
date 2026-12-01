@@ -45,3 +45,19 @@ test('Per station tas högsta toppen inom stationens del av linjen', () => {
   const s = [0, 25, 50, 75, 100];
   assert.deepEqual(SKOG.perStation(s, toppar), [0, 15, 0, 0, 0]);
 });
+
+test('OSM: punkt i skog, i hål (inner) och utanför', () => {
+  const ring = (a, b, c, d) => [{ lat: a, lon: b }, { lat: a, lon: d }, { lat: c, lon: d }, { lat: c, lon: b }, { lat: a, lon: b }];
+  const j = { elements: [
+    { type: 'relation', members: [
+      { type: 'way', role: 'outer', geometry: ring(57.0, 12.0, 57.01, 12.02).slice(0, 3) },   // yttre ring i två delar
+      { type: 'way', role: 'outer', geometry: ring(57.0, 12.0, 57.01, 12.02).slice(2) },
+      { type: 'way', role: 'inner', geometry: ring(57.004, 12.008, 57.006, 12.012) } ] },
+    { type: 'way', geometry: ring(57.02, 12.0, 57.03, 12.01) },
+    { type: 'way', geometry: [{ lat: 57.05, lon: 12 }, { lat: 57.06, lon: 12.01 }, { lat: 57.05, lon: 12.02 }] } // ej sluten – ignoreras
+  ] };
+  const yt = SKOG.ytor(j);
+  assert.equal(yt.length, 2);
+  assert.deepEqual(SKOG.iSkog(yt, [[57.002, 12.002], [57.005, 12.01], [57.025, 12.005], [57.015, 12.005], [57.055, 12.01]]),
+    [true, false, true, false, false]);
+});
