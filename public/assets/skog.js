@@ -86,6 +86,7 @@ const SKOG = (() => {
   // ---------- OpenStreetMap: skogsytor (landuse=forest, natural=wood) via Overpass ----------
   // Ger var skogen finns, inte hur hög den är. © OpenStreetMap-bidragsgivare, ODbL.
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const PROXY_SKOG = 'api/skog.php?bbox=';
   const osmCache = new Map();
 
   // Overpass-svar → ytor med omslutande ruta och kantsegment [lat1, lon1, lat2, lon2].
@@ -127,22 +128,26 @@ const SKOG = (() => {
     const k = bbox.map(v => v.toFixed(4)).join(',');
     if (osmCache.has(k)) return osmCache.get(k);
     const q = `[out:json][timeout:25];(way["landuse"="forest"](${k});way["natural"="wood"](${k});relation["landuse"="forest"](${k});relation["natural"="wood"](${k}););out geom qt;`;
-    const fraga = async url => {
-      const ac = new AbortController(), tid = setTimeout(() => ac.abort(), timeout);
-      try {
-        for (let försök = 0; ; försök++) {
-          const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ac.signal });
-          if (r.ok) return ytor(await r.json());
-          if (r.status >= 500 && försök < 1) { await new Promise(res => setTimeout(res, 1200)); continue; }
-          throw new Error('OpenStreetMap svarade ' + r.status);
-        }
-      } finally { clearTimeout(tid); }
+    const tolka = async r => { if (!r.ok) throw new Error('OpenStreetMap svarade ' + r.status); return ytor(await r.json()); };
+    const medTid = (p, ac) => { const tid = setTimeout(() => ac.abort(), timeout); return p.finally(() => clearTimeout(tid)); };
+    // 1:a hand: egen mellanstation (cache + flera servrar). 2:a hand: Overpass direkt.
+    const viaProxy = () => {
+      const ac = new AbortController();
+      return medTid((async () => {
+        const r = await fetch(PROXY_SKOG + encodeURIComponent(bbox.join(',')), { signal: ac.signal });
+        if (r.status === 404) throw new Error('ingen proxy');
+        return tolka(r);
+      })(), ac);
     };
-    let yt;
-    try { yt = await Promise.any(OVERPASS.map(fraga)); }
-    catch (e) {
-      const f = e && e.errors && e.errors[0];
-      throw new Error(f ? (f.name === 'AbortError' ? 'tidsgränsen nåddes' : f.message) : 'OpenStreetMap svarade inte');
+    const direkt = url => { const ac = new AbortController(); return medTid(fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ac.signal }).then(tolka), ac); };
+    let yt, sista = 'OpenStreetMap svarade inte';
+    try {
+      if (location.protocol.startsWith('http')) yt = await viaProxy();
+      else throw new Error('ingen proxy');
+    } catch (e1) {
+      if (e1.message && e1.message !== 'ingen proxy') sista = e1.name === 'AbortError' ? 'tidsgränsen nåddes' : e1.message;
+      try { yt = await Promise.any(OVERPASS.map(direkt)); }
+      catch (e2) { const f = e2 && e2.errors && e2.errors[0]; throw new Error(f ? (f.name === 'AbortError' ? 'tidsgränsen nåddes' : f.message) : sista); }
     }
     osmCache.set(k, yt); return yt;
   }
