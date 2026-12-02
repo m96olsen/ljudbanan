@@ -222,10 +222,15 @@ $('band-om').onclick = () => { visaFlik('om'); window.scrollTo({ top: 0, behavio
 
 // ---------- Punktberäkning ----------
 let timer = null, kör = 0;
-function andrat() { skrivHash(); if (S.tab === 'punkt') { clearTimeout(timer); timer = setTimeout(berakna, 350); } }
+function andrat() { skrivHash(); if (S.tab === 'punkt') markeraInaktuell(); }
+function markeraInaktuell() {
+  if (S.tab !== 'punkt' || !$('res-punkt').innerHTML.trim()) return;
+  const b = $('btn-berakna'); b.textContent = 'Uppdatera ljudnivån'; b.classList.add('dirty');
+}
 $('btn-berakna').onclick = () => S.tab === 'karta' ? beraknaKarta() : berakna();
 
 async function berakna() {
+  { const b = $('btn-berakna'); b.classList.remove('dirty'); if (S.tab === 'punkt') b.textContent = 'Beräkna ljudnivån'; }
   const id = ++kör, d = avstand(S.skjut, S.mott);
   if (d < 5) { $('res-punkt').innerHTML = '<div class="note">Skjutplats och beräkningspunkt ligger på samma ställe. Flytta beräkningspunkten.</div>'; skarmMk.remove(); return; }
   const [namn, g, v] = VAPEN[S.vapen];

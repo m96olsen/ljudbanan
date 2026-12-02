@@ -116,3 +116,5 @@ footer.fot .in{padding-top:18px;padding-bottom:28px;display:flex;flex-wrap:wrap;
 .steg span{flex:0 0 auto;font-size:12px;color:#5B615C;font-weight:600}
 @keyframes stegpuls{0%,100%{opacity:1}50%{opacity:.4}}
 @media (prefers-reduced-motion:reduce){.steg i.vantar{animation:none}}
+
+#btn-berakna.dirty{box-shadow:6px 6px 0 var(--gul),0 0 0 3px #111 inset}
