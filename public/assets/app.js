@@ -7,14 +7,13 @@ const fmtM = v => Math.round(v).toLocaleString('sv-SE');
 const NIVA_FARG = [['#F2C14E', '#9A6B00'], ['#E8843A', '#9C4A12'], ['#C8432B', '#7E2416'], ['#8E2A55', '#5C1638'], ['#5A3D99', '#382460']];
 
 // ---------- Tillstånd ----------
-const S = { tab: 'punkt', skjut: [57.67142, 11.94346], mott: [57.67390, 11.94276], rikt: 350, vapen: 0, mark: 'A', terr: 'demo',
+const S = { tab: 'punkt', skjut: null, mott: null, rikt: 350, vapen: 0, mark: 'A', terr: 'demo',
   hk: 1.5, hm: 1.5, skog: [], skogKalla: 'auto', tradH: 18, radie: 2000, nivaer: [55, 65, 70], steg: 10 };
 const pick = { mode: null };
 
 function lasHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   const ll = k => { const v = (p.get(k) || '').split(',').map(Number); return v.length === 2 && v.every(isFinite) ? v : null; };
-  if (ll('s')) S.skjut = ll('s'); if (ll('m')) S.mott = ll('m');
   if (p.has('r')) S.rikt = +p.get('r') || 0; if (p.has('v')) S.vapen = Math.min(VAPEN.length - 1, +p.get('v') || 0);
   if (p.has('g')) S.mark = p.get('g'); if (p.has('t')) S.terr = p.get('t');
   if (p.has('rad')) S.radie = Math.min(2000, Math.max(500, Math.round((+p.get('rad') || 2000) / 500) * 500)); if (p.has('n')) S.nivaer = p.get('n').split(',').map(Number).filter(isFinite);
@@ -27,8 +26,8 @@ function lasHash() {
   if (!'ABCDEF'.includes(S.mark) || S.mark.length !== 1) S.mark = 'A';
 }
 function skrivHash() {
-  const p = new URLSearchParams({ tab: S.tab, s: S.skjut.map(v => v.toFixed(5)).join(','), m: S.mott.map(v => v.toFixed(5)).join(','),
-    r: S.rikt, v: S.vapen, g: S.mark, t: S.terr, sk: S.skogKalla, th: S.tradH, rad: S.radie, n: S.nivaer.join(',') });
+  const p = new URLSearchParams({ tab: S.tab, r: S.rikt, v: S.vapen, g: S.mark, t: S.terr, sk: S.skogKalla, th: S.tradH, rad: S.radie, n: S.nivaer.join(',') });
+  if (S.skjut) p.set('s', S.skjut.map(v => v.toFixed(5)).join(',')); if (S.mott) p.set('m', S.mott.map(v => v.toFixed(5)).join(','));
   if (S.skogKalla === 'egen' && S.skog.length) p.set('f', S.skog.map(f => [f.fran, f.till, f.hojd].join(',')).join(';'));
   history.replaceState(null, '', '#' + p.toString());
 }
@@ -68,7 +67,11 @@ async function hojder(pts, onProg) {
 }
 
 // ---------- Karta ----------
-const map = L.map('karta', { zoomControl: true }).setView(S.skjut, 15);
+const VY_DEF = { c: [57.6714, 11.9435], z: 14 };
+let vy = VY_DEF; try { const sp = JSON.parse(localStorage.getItem('ljudbanan_vy') || 'null'); if (sp && sp.c) vy = sp; } catch (e) {}
+const map = L.map('karta', { zoomControl: true }).setView(vy.c, vy.z);
+map.on('moveend', () => { try { localStorage.setItem('ljudbanan_vy', JSON.stringify({ c: [map.getCenter().lat, map.getCenter().lng], z: map.getZoom() })); } catch (e) {} });
+const harPunkt = () => S.skjut && S.mott;
 const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bidragsgivare';
 const baslager = {
   'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR }),
@@ -87,30 +90,34 @@ baslager['OpenStreetMap'].on('tileerror', () => {
 });
 L.control.layers(baslager, null, { position: 'topright', collapsed: false }).addTo(map);
 const ikon = (c, b) => L.divIcon({ className: '', html: `<div class="mk" style="background:${c};border-color:${b}"></div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
-const mSkjut = L.marker(S.skjut, { draggable: true, icon: ikon('#111111', '#FFD400'), title: 'Skjutplats', keyboard: true }).addTo(map).bindTooltip('Skjutplats', { direction: 'right', offset: [12, 0] });
-const mMott = L.marker(S.mott, { draggable: true, icon: ikon('#FFD400', '#111111'), title: 'Beräkningspunkt', keyboard: true }).addTo(map).bindTooltip('Beräkningspunkt', { direction: 'right', offset: [12, 0] });
-const linje = L.polyline([S.skjut, S.mott], { color: '#111111', weight: 3, dashArray: '8 6' }).addTo(map);
+const mSkjut = L.marker(VY_DEF.c, { draggable: true, icon: ikon('#111111', '#FFD400'), title: 'Skjutplats', keyboard: true }).bindTooltip('Skjutplats', { direction: 'right', offset: [12, 0] });
+const mMott = L.marker(VY_DEF.c, { draggable: true, icon: ikon('#FFD400', '#111111'), title: 'Beräkningspunkt', keyboard: true }).bindTooltip('Beräkningspunkt', { direction: 'right', offset: [12, 0] });
+const linje = L.polyline([], { color: '#111111', weight: 3, dashArray: '8 6' });
 const avstLbl = L.tooltip({ permanent: true, direction: 'center', className: 'lbl-map' });
-const riktLinje = L.polyline([], { color: '#111111', weight: 4 }).addTo(map);
-const riktSpets = L.polygon([], { color: '#111111', fillColor: '#111111', fillOpacity: 1, weight: 1 }).addTo(map);
+const riktLinje = L.polyline([], { color: '#111111', weight: 4 });
+const riktSpets = L.polygon([], { color: '#111111', fillColor: '#111111', fillOpacity: 1, weight: 1 });
 const skarmMk = L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 2, fillColor: '#FFD400', fillOpacity: 1, color: '#111111', weight: 3 });
 const lagerKarta = L.layerGroup();
 let legend = null;
 
 function ritaGeometri() {
-  mSkjut.setLatLng(S.skjut); mMott.setLatLng(S.mott);
-  const visaMott = S.tab === 'punkt';
+  if (!S.skjut) { [mSkjut, mMott, linje, riktLinje, riktSpets, avstLbl].forEach(l => l.remove()); $('alfa-hint').textContent = '0 = norr, 90 = öster, 180 = söder, 270 = väster'; return; }
+  mSkjut.setLatLng(S.skjut).addTo(map);
+  const visaMott = S.tab === 'punkt' && S.mott;
+  mSkjut.setTooltipContent('Skjutplats');
   [mMott, linje].forEach(l => visaMott ? l.addTo(map) : l.remove());
-  linje.setLatLngs([S.skjut, S.mott]);
-  const d = avstand(S.skjut, S.mott);
-  if (visaMott) { avstLbl.setLatLng([(S.skjut[0] + S.mott[0]) / 2, (S.skjut[1] + S.mott[1]) / 2]).setContent(fmtM(d) + ' m'); avstLbl.addTo(map); } else avstLbl.remove();
+  if (visaMott) {
+    mMott.setLatLng(S.mott); linje.setLatLngs([S.skjut, S.mott]);
+    const d = avstand(S.skjut, S.mott);
+    avstLbl.setLatLng([(S.skjut[0] + S.mott[0]) / 2, (S.skjut[1] + S.mott[1]) / 2]).setContent(fmtM(d) + ' m').addTo(map);
+  } else avstLbl.remove();
+  const d = S.mott ? avstand(S.skjut, S.mott) : 0;
   const len = visaMott ? Math.max(120, Math.min(600, d * 0.45)) : S.radie * 0.22;
   const spets = dest(S.skjut, S.rikt, len);
-  riktLinje.setLatLngs([S.skjut, spets]);
+  riktLinje.setLatLngs([S.skjut, spets]).addTo(map);
   const v1 = dest(spets, S.rikt + 150, len * 0.12), v2 = dest(spets, S.rikt - 150, len * 0.12);
-  riktSpets.setLatLngs([spets, v1, v2]);
-  const a = alfa(bäring(S.skjut, S.mott), S.rikt);
-  $('alfa-hint').textContent = visaMott ? `Vinkel mellan skjutriktningen och beräkningspunkten: α = ${Math.round(a)}°` : '0 = norr, 90 = öster, 180 = söder, 270 = väster';
+  riktSpets.setLatLngs([spets, v1, v2]).addTo(map);
+  $('alfa-hint').textContent = visaMott ? `Vinkel mellan skjutriktningen och beräkningspunkten: α = ${Math.round(alfa(bäring(S.skjut, S.mott), S.rikt))}°` : '0 = norr, 90 = öster, 180 = söder, 270 = väster';
 }
 function setPick(mode) {
   pick.mode = pick.mode === mode ? null : mode;
@@ -124,10 +131,12 @@ function uppdateraHint() {
 }
 map.on('click', e => {
   const p = [e.latlng.lat, e.latlng.lng];
-  const mode = pick.mode || (S.tab === 'punkt' ? 'mott' : 'skjut');
-  if (mode === 'rikt') S.rikt = Math.round(bäring(S.skjut, p)); else S[mode] = p;
+  let mode = pick.mode || (!S.skjut ? 'skjut' : S.tab === 'punkt' ? 'mott' : 'skjut');
+  if (mode === 'mott' && !S.skjut) mode = 'skjut';
+  if (mode === 'rikt') { if (!S.skjut) return; S.rikt = Math.round(bäring(S.skjut, p)); }
+  else S[mode] = p;
   if (pick.mode) setPick(null);
-  synkaFalt(); andrat();
+  synkaFalt(); ritaGeometri(); andrat();
 });
 mSkjut.on('drag', e => { S.skjut = [e.latlng.lat, e.latlng.lng]; synkaFalt(); ritaGeometri(); }).on('dragend', andrat);
 mMott.on('drag', e => { S.mott = [e.latlng.lat, e.latlng.lng]; synkaFalt(); ritaGeometri(); }).on('dragend', andrat);
@@ -139,8 +148,8 @@ VAPEN.forEach(([n, g], i) => { const o = document.createElement('option'); o.val
   b.onclick = () => { S.rikt = v; synkaFalt(); andrat(); }; $('rikt-seg').appendChild(b);
 });
 function synkaFalt() {
-  if (document.activeElement !== $('in-skjut')) $('in-skjut').value = S.skjut.map(v => v.toFixed(5)).join(', ');
-  if (document.activeElement !== $('in-mott')) $('in-mott').value = S.mott.map(v => v.toFixed(5)).join(', ');
+  if (document.activeElement !== $('in-skjut')) $('in-skjut').value = S.skjut ? S.skjut.map(v => v.toFixed(5)).join(', ') : '';
+  if (document.activeElement !== $('in-mott')) $('in-mott').value = S.mott ? S.mott.map(v => v.toFixed(5)).join(', ') : '';
   if (document.activeElement !== $('in-rikt')) $('in-rikt').value = S.rikt;
   [...$('rikt-seg').children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === S.rikt));
   $('in-vapen').value = S.vapen; $('in-mark').value = S.mark; $('in-hk').value = S.hk; $('in-hm').value = S.hm; $('in-radie').value = S.radie;
@@ -153,8 +162,8 @@ function synkaFalt() {
 }
 const llFalt = (id, key) => $(id).addEventListener('input', () => { const v = parseLL($(id).value); $(id).classList.toggle('bad', !v); if (v) { S[key] = v; ritaGeometri(); andrat(); } });
 llFalt('in-skjut', 'skjut'); llFalt('in-mott', 'mott');
-$('in-skjut').addEventListener('change', () => { if (parseLL($('in-skjut').value)) map.panTo(S.skjut); });
-$('in-mott').addEventListener('change', () => { if (parseLL($('in-mott').value)) map.fitBounds([S.skjut, S.mott], { padding: [60, 60] }); });
+$('in-skjut').addEventListener('change', () => { if (S.skjut) map.panTo(S.skjut); });
+$('in-mott').addEventListener('change', () => { if (harPunkt()) map.fitBounds([S.skjut, S.mott], { padding: [60, 60] }); });
 $('in-rikt').addEventListener('input', () => { const v = +$('in-rikt').value; if (isFinite(v)) { S.rikt = ((Math.round(v) % 360) + 360) % 360; [...$('rikt-seg').children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === S.rikt)); ritaGeometri(); andrat(); } });
 $('in-vapen').addEventListener('change', () => { S.vapen = +$('in-vapen').value; synkaFalt(); andrat(); });
 $('in-mark').addEventListener('change', () => { S.mark = $('in-mark').value; andrat(); });
@@ -197,7 +206,7 @@ function ritaSkog() {
     b.onclick = () => { S.skog.splice(i, 1); ritaSkog(); andrat(); }; td.appendChild(b); tr.appendChild(td); tb.appendChild(tr);
   });
 }
-$('add-skog').onclick = () => { const d = avstand(S.skjut, S.mott); S.skog.push({ fran: Math.round(d * 0.2), till: Math.round(d * 0.45), hojd: 18 }); ritaSkog(); andrat(); };
+$('add-skog').onclick = () => { if (!harPunkt()) return; const d = avstand(S.skjut, S.mott); S.skog.push({ fran: Math.round(d * 0.2), till: Math.round(d * 0.45), hojd: 18 }); ritaSkog(); andrat(); };
 
 // ---------- Flikar ----------
 function visaFlik(t) {
@@ -212,10 +221,11 @@ function visaFlik(t) {
   $('rubrik').textContent = { punkt: 'Hur högt smäller det hos grannen?', karta: 'Hur långt hörs skjutbanan?', om: 'Så räknar Ljudbanan' }[t];
   $('ingress').textContent = { punkt: 'Räkna ut bullret från en skjutbana enligt Naturvårdsverkets modell – välj punkter direkt i kartan.', karta: 'Rita ut var ljudnivåerna når runt skjutplatsen – i alla riktningar.', om: 'Naturvårdsverkets beräkningsmodell för buller från finkalibriga vapen, meddelande 7/1984.' }[t];
   $('band').classList.toggle('hidden', om);
-  if (t === 'karta') { lagerKarta.addTo(map); legend && legend.addTo(map); skarmMk.remove(); map.setView(S.skjut, S.radie > 1500 ? 13 : 14); }
+  if (t === 'karta') { lagerKarta.addTo(map); legend && legend.addTo(map); skarmMk.remove(); if (S.skjut) map.setView(S.skjut, S.radie > 1500 ? 13 : 14); }
   else { lagerKarta.remove(); legend && legend.remove(); }
   if (!om) { setTimeout(() => map.invalidateSize(), 50); ritaGeometri(); uppdateraHint(); }
-  if (t === 'punkt') { map.fitBounds([S.skjut, S.mott], { padding: [60, 60], maxZoom: 16 }); berakna(); }
+  if (t === 'punkt' && harPunkt()) { map.fitBounds([S.skjut, S.mott], { padding: [60, 60], maxZoom: 16 }); berakna(); }
+  else if (t === 'punkt') $('res-punkt').innerHTML = '<div class="note">Välj skjutplats och beräkningspunkt i kartan – klicka först där man skjuter, sedan där du vill veta ljudnivån.</div>';
 }
 ['punkt', 'karta', 'om'].forEach(x => $('tab-' + x).onclick = () => visaFlik(x));
 $('band-om').onclick = () => { visaFlik('om'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
@@ -231,6 +241,7 @@ $('btn-berakna').onclick = () => S.tab === 'karta' ? beraknaKarta() : berakna();
 
 async function berakna() {
   { const b = $('btn-berakna'); b.classList.remove('dirty'); if (S.tab === 'punkt') b.textContent = 'Beräkna ljudnivån'; }
+  if (!harPunkt()) { $('res-punkt').innerHTML = '<div class="note">Välj skjutplats och beräkningspunkt i kartan – klicka först där man skjuter, sedan där du vill veta ljudnivån.</div>'; skarmMk.remove(); return; }
   const id = ++kör, d = avstand(S.skjut, S.mott);
   if (d < 5) { $('res-punkt').innerHTML = '<div class="note">Skjutplats och beräkningspunkt ligger på samma ställe. Flytta beräkningspunkten.</div>'; skarmMk.remove(); return; }
   const [namn, g, v] = VAPEN[S.vapen];
@@ -332,6 +343,7 @@ function profilSvg(s, z, p, topp) {
 
 // ---------- Spridningskarta ----------
 async function beraknaKarta() {
+  if (!S.skjut) { $('res-karta').innerHTML = '<div class="note">Välj skjutplats i kartan först – klicka där man skjuter.</div>'; return; }
   if (!S.nivaer.length) { $('res-karta').innerHTML = '<div class="note">Lägg till minst en nivå att rita.</div>'; return; }
   const btn = $('btn-berakna'); btn.disabled = true; $('prog').classList.remove('hidden');
   const prog = (t, f) => { $('prog-txt').textContent = t; $('prog').firstElementChild.style.width = Math.round(f * 100) + '%'; };

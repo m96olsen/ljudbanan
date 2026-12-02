@@ -1,9 +1,9 @@
 <?php
-// Mellanstation för skogsytor från OpenStreetMap (Overpass). Telefonen frågar hit i stället
-// för att anropa Overpass direkt – servern provar flera Overpass-servrar, gör omförsök och
-// cachar svaret, så belastade publika servrar inte stoppar sidan.
-// Licens: © OpenStreetMap-bidragsgivare (ODbL).
-// Anrop:  /api/skog.php?bbox=syd,väst,nord,öst   (WGS84)
+// Mellanstation för skogsytor från OpenStreetMap (Overpass).
+// Hämtar i SMÅ rutor (tiles) i stället för en stor fråga – små frågor svarar nästan alltid,
+// och varje ruta cachas separat och återanvänds mellan anrop. © OpenStreetMap-bidragsgivare (ODbL).
+// Anrop:  /api/skog.php?bbox=syd,väst,nord,öst     (WGS84)
+// Värm:   /api/skog.php?warm=1&bbox=...            (hämtar alla rutor, svarar med antal)
 // Test:   /api/skog.php?test=1
 declare(strict_types=1);
 ini_set('display_errors', '0');
@@ -14,9 +14,10 @@ const SERVRAR = [
     'https://overpass.kumi.systems/api/interpreter',
     'https://overpass.openstreetmap.fr/api/interpreter',
 ];
-const TIMEOUT = 40;
-const CACHE_TID = 30 * 24 * 3600;   // 30 dygn
-const MAX_SIDA = 4000000;           // 4 MB svar
+const TILE = 0.02;            // rutstorlek i grader (~1,2 km öst-väst, ~2,2 km nord-syd)
+const MAX_RUTOR = 60;
+const TIMEOUT = 50;
+const CACHE_TID = 30 * 24 * 3600;
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -28,7 +29,7 @@ function svara(int $status, $data): never {
     exit;
 }
 
-function overpass(string $q): array {
+function overpass(string $q): ?array {
     foreach (SERVRAR as $url) {
         for ($försök = 0; $försök < 2; $försök++) {
             $kod = 0; $body = '';
@@ -46,48 +47,74 @@ function overpass(string $q): array {
                 $body = @file_get_contents($url, false, $ctx) ?: '';
                 foreach ($http_response_header ?? [] as $h) if (preg_match('#^HTTP/\S+\s+(\d{3})#', $h, $m)) $kod = (int) $m[1];
             }
-            if ($kod === 200 && $body !== '' && strlen($body) < MAX_SIDA) return [true, $body];
-            if ($kod && $kod < 500 && $kod !== 429) break;   // 4xx (utom 429): byt server, inget omförsök
-            usleep(800000);
+            if ($kod === 200 && $body !== '') { $j = json_decode($body, true); if (isset($j['elements'])) return $j['elements']; }
+            if ($kod && $kod < 500 && $kod !== 429) break;   // 4xx (utom 429): byt server
+            usleep(700000);
         }
     }
-    return [false, ''];
+    return null;   // ingen server svarade
+}
+
+$cacheDir = sys_get_temp_dir() . '/ljudbanan_skog';
+@mkdir($cacheDir, 0700, true);
+
+// Hämtar en ruta – från cache om färsk, annars från Overpass. Returnerar [element[]|null, färsk?].
+function tile(float $la, float $lo): array {
+    global $cacheDir;
+    $box = number_format($la, 2, '.', '') . ',' . number_format($lo, 2, '.', '') . ',' .
+           number_format($la + TILE, 2, '.', '') . ',' . number_format($lo + TILE, 2, '.', '');
+    $fil = $cacheDir . '/t_' . md5($box) . '.json';
+    if (is_readable($fil) && time() - filemtime($fil) < CACHE_TID) {
+        return [json_decode(file_get_contents($fil), true) ?: [], true];
+    }
+    $q = "[out:json][timeout:40];(way[\"landuse\"=\"forest\"]($box);way[\"natural\"=\"wood\"]($box);" .
+         "relation[\"landuse\"=\"forest\"]($box);relation[\"natural\"=\"wood\"]($box););out geom;";
+    $el = overpass($q);
+    if ($el === null) {
+        if (is_readable($fil)) return [json_decode(file_get_contents($fil), true) ?: [], false];  // gammal hellre än ingen
+        return [null, false];
+    }
+    @file_put_contents($fil, json_encode($el), LOCK_EX);
+    return [$el, true];
 }
 
 if (isset($_GET['test'])) {
-    [$ok, $body] = overpass('[out:json][timeout:25];way["natural"="wood"](57.69,11.93,57.70,11.95);out ids;');
-    svara($ok ? 200 : 502, ['overpass_ok' => $ok, 'svar' => $ok ? json_decode($body, true) : 'ingen server svarade']);
+    [$el] = tile(57.68, 11.94);
+    svara($el === null ? 502 : 200, ['overpass_ok' => $el !== null, 'antal' => is_array($el) ? count($el) : 0]);
 }
 
 // Validera bbox
 $delar = array_map('trim', explode(',', (string) ($_GET['bbox'] ?? '')));
 if (count($delar) !== 4 || count(array_filter($delar, 'is_numeric')) !== 4) svara(400, ['error' => ['message' => 'bbox saknas eller fel format']]);
 [$s, $w, $n, $e] = array_map('floatval', $delar);
-if ($s >= $n || $w >= $e || $s < 55 || $n > 70 || $w < 10 || $e > 25 || ($n - $s) > 0.1 || ($e - $w) > 0.1) {
+if ($s >= $n || $w >= $e || $s < 55 || $n > 70 || $w < 10 || $e > 25 || ($n - $s) > 0.15 || ($e - $w) > 0.15) {
     svara(400, ['error' => ['message' => 'bbox utanför giltigt område eller för stor']]);
 }
-// Runda för bättre cacheträff
-$r = fn($v) => number_format($v, 4, '.', '');
-$box = "{$r($s)},{$r($w)},{$r($n)},{$r($e)}";
 
-$cacheDir = sys_get_temp_dir() . '/ljudbanan_skog';
-@mkdir($cacheDir, 0700, true);
-$cacheFil = $cacheDir . '/' . md5($box) . '.json';
-$harCache = is_readable($cacheFil);
-if ($harCache && time() - filemtime($cacheFil) < CACHE_TID) {
-    header('X-Cache: HIT');
-    svara(200, file_get_contents($cacheFil));
+// Täckande rutnät, snäppt till TILE-rutor
+$fl = fn($v) => floor($v / TILE) * TILE;
+$rutor = [];
+for ($la = $fl($s); $la < $n; $la += TILE)
+    for ($lo = $fl($w); $lo < $e; $lo += TILE)
+        $rutor[] = [$la, $lo];
+if (count($rutor) > MAX_RUTOR) svara(400, ['error' => ['message' => 'för stort område']]);
+
+$alla = []; $nycklar = []; $miss = 0; $färska = 0;
+foreach ($rutor as [$la, $lo]) {
+    [$el, $färsk] = tile($la, $lo);
+    if ($el === null) { $miss++; continue; }
+    if ($färsk) $färska++;
+    foreach ($el as $o) {
+        $k = ($o['type'] ?? '') . '/' . ($o['id'] ?? '');
+        if (!isset($nycklar[$k])) { $nycklar[$k] = 1; $alla[] = $o; }
+    }
 }
 
-$q = "[out:json][timeout:25];(way[\"landuse\"=\"forest\"]($box);way[\"natural\"=\"wood\"]($box);relation[\"landuse\"=\"forest\"]($box);relation[\"natural\"=\"wood\"]($box););out geom qt;";
-[$ok, $body] = overpass($q);
-if (!$ok) {
-    if ($harCache) { header('X-Cache: STALE'); svara(200, file_get_contents($cacheFil)); }   // hellre gammal skog än ingen
-    svara(502, ['error' => ['message' => 'OpenStreetMap svarade inte']]);
+if (isset($_GET['warm'])) {
+    svara(200, ['rutor' => count($rutor), 'hämtade' => $färska, 'ej_svar' => $miss, 'element' => count($alla)]);
 }
+// Gick ingen ruta att hämta (och inget i cache) – 502 så klienten kan falla tillbaka
+if ($miss === count($rutor) && count($rutor) > 0) svara(502, ['error' => ['message' => 'OpenStreetMap svarade inte']]);
 
-// Verifiera att svaret är giltig JSON innan vi cachar
-if (json_decode($body) === null) svara(502, ['error' => ['message' => 'ogiltigt svar från OpenStreetMap']]);
-@file_put_contents($cacheFil, $body, LOCK_EX);
-header('X-Cache: MISS');
-svara(200, $body);
+header('X-Rutor: ' . count($rutor) . ' miss:' . $miss);
+svara(200, ['elements' => $alla]);
