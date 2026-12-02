@@ -35,7 +35,7 @@ Klar grund (additiv, rör inte gratissajten):
 - `server/schema.sql` – databasutkast (konton, köp, områden). Körs för hand senare.
 
 Kvar innan det kan tas i bruk:
-1. **Spridningstillstånd lag 2016:319** – Henrik kollar.
+1. **Spridningstillstånd lag 2016:319** – tolkning (LMFS 2016:1 m.fl., infobladet 2023-09-18): tillståndskravet gäller spridning av råa flygregistreringar (foto, laserdata m.m.). **Trädhöjd är undantaget** som informationsslaget "Vegetation" (2 kap. 2 §: analys av trädhöjder/vegetationsgränser ur laserdata är ok). Lutning är också undantaget (punkt 5). Ljudbanan sprider ett **beräknat ljudvärde**, inte råa registreringar, och höjdmodell/laserdata hålls server-side (aldrig nedladdning). Ser därmed ut att **inte kräva tillstånd**. Att bekräfta med Lantmäteriet innan debitering (utkast till förfrågan framtaget). Ej jurist.
 2. **Byt datakällor till kommersiellt tillåtna** – Lantmäteri-höjd (CC BY) i stället för Open-Meteo (gratisnivå ej kommersiell).
 3. **Betalning: Swish Handel** (förberett, ej aktivt). `api/swish_skapa.php` skapar betalning, `api/swish_callback.php` låser upp vid PAID. Hjälpare i `api/lib/swish.php`, konfig i `api/lib/swish_config.php` (läser företag/certifikat/DB från `~/.ljudbanan/swish.php`). Testmiljö = Swish MSS. Kräver: org.nr + Swish Handel-avtal, klientcertifikat på servern, och att DB sätts upp. Endpoints svarar 503 tills dess.
    - Konto (inloggning) kan läggas till ovanpå; gäst­köp via e-post stöds redan i schemat.
