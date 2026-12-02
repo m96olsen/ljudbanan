@@ -22,3 +22,21 @@
 ## Källangivelse när Lantmäteriets data används
 
 > Terräng: Markhöjdmodell Nedladdning. Skog: Laserdata Nedladdning, skog. © Lantmäteriet, CC BY 4.0. Data har bearbetats.
+
+## Monetisering (påbörjad grund – ej live)
+
+Modell: gratis full detalj i GPSSK:s område; andra koordinater ger maskerat resultat (`xx`); konto + engångsbetalning låser upp ett 5×5 km-område.
+
+Klar grund (additiv, rör inte gratissajten):
+- `public/api/lib/modell.php` – PHP-port av modellen, bevisat identisk med JS (`server/parity_*`, 550 fall, |Δ|<1e-13). Paritetstest körs nu även i CI.
+- `public/api/lib/gating.php` + `config.php` – gratisområde (justera koordinaterna!) och maskering.
+- `public/api/lib/vapen.json` – vapentabellen server-side (klienten kan inte spoofa L1).
+- `public/api/berakna.php` – server-side beräkning med gating (fullt innanför, maskerat utanför). **Ännu ej inkopplad i klienten.**
+- `server/schema.sql` – databasutkast (konton, köp, områden). Körs för hand senare.
+
+Kvar innan det kan tas i bruk:
+1. **Spridningstillstånd lag 2016:319** – Henrik kollar.
+2. **Byt datakällor till kommersiellt tillåtna** – Lantmäteri-höjd (CC BY) i stället för Open-Meteo (gratisnivå ej kommersiell).
+3. **Konto + Stripe** – kräver Stripe-nycklar och DB-uppsättning; webhook markerar `kop.status='betald'` och skapar `omrade`.
+4. **Koppla klienten till `berakna.php`** och visa maskerat läge i gränssnittet.
+5. Ladda ner Lantmäteri-höjdrutor per upplåst område vid köp (engångs).

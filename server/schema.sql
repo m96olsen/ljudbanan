@@ -1,0 +1,39 @@
+-- Databasutkast för monetiseringen (PostgreSQL). Körs INTE automatiskt – körs för hand
+-- när konton/betalning byggs. Betalväggen avgörs i api/berakna.php mot dessa tabeller
+-- (upplasta områden läses sedan in i config via en db-fråga i stället för en tom lista).
+
+CREATE TABLE IF NOT EXISTS anvandare (
+    id            BIGSERIAL PRIMARY KEY,
+    epost         TEXT UNIQUE NOT NULL,
+    losen_hash    TEXT NOT NULL,              -- password_hash(), ALDRIG klartext
+    skapad        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS kop (
+    id            BIGSERIAL PRIMARY KEY,
+    anvandare_id  BIGINT NOT NULL REFERENCES anvandare(id),
+    stripe_session TEXT UNIQUE,              -- Stripe Checkout-sessionens id
+    belopp_ore    INTEGER NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'pending',  -- pending | betald | återbetald
+    skapad        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Ett upplåst 5×5 km-område per köp (centrum + halva sidan i meter).
+CREATE TABLE IF NOT EXISTS omrade (
+    id            BIGSERIAL PRIMARY KEY,
+    anvandare_id  BIGINT NOT NULL REFERENCES anvandare(id),
+    kop_id        BIGINT REFERENCES kop(id),
+    lat           DOUBLE PRECISION NOT NULL,
+    lon           DOUBLE PRECISION NOT NULL,
+    halvsida_m    INTEGER NOT NULL DEFAULT 2500,
+    skapad        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS omrade_anvandare ON omrade(anvandare_id);
+
+-- Sessioner (om inte cookies/JWT hanteras på annat sätt)
+CREATE TABLE IF NOT EXISTS session (
+    token         TEXT PRIMARY KEY,
+    anvandare_id  BIGINT NOT NULL REFERENCES anvandare(id),
+    giltig_till   TIMESTAMPTZ NOT NULL
+);

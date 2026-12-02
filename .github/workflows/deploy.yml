@@ -32,6 +32,10 @@ jobs:
           node-version: '22'
       - name: Testa beräkningsmodellen
         run: node --test
+      - name: Paritet JS mot PHP-modellen
+        run: |
+          node server/parity_gen.mjs > /tmp/parity.json
+          php server/parity_check.php /tmp/parity.json
 
   deploy:
     needs: test
