@@ -48,20 +48,40 @@ async function hojder(pts, onProg) {
   const key = p => p[0].toFixed(5) + ',' + p[1].toFixed(5);
   const saknas = [...new Set(pts.map(key).filter(k => !hojdCache.has(k)))];
   const paus = ms => new Promise(res => setTimeout(res, ms));
-  for (let i = 0; i < saknas.length; i += 100) {
-    const del = saknas.slice(i, i + 100), la = del.map(k => k.split(',')[0]), lo = del.map(k => k.split(',')[1]);
-    const url = `https://api.open-meteo.com/v1/elevation?latitude=${la.join(',')}&longitude=${lo.join(',')}`;
-    let j = null;
-    for (let försök = 0; försök < 4; försök++) {
-      const r = await fetch(url);
-      if (r.ok) { j = await r.json(); break; }
-      if (r.status === 429 && försök < 3) { await paus(800 * (försök + 1)); continue; }
-      throw new Error('höjdtjänsten svarade ' + r.status);
+  if (!saknas.length) return pts.map(p => hojdCache.get(key(p)));
+  // 1:a hand: egen mellanstation (cache + takt på servern). 2:a hand: Open-Meteo direkt.
+  let klar = false;
+  if (location.protocol.startsWith('http')) {
+    try {
+      const coords = saknas.map(k => k.split(',').map(Number));
+      const r = await fetch('api/hojd.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points: coords }) });
+      if (r.status !== 404) {
+        const j = await r.json().catch(() => null);
+        if (!r.ok || !j || !j.elevation) throw new Error('höjdtjänsten svarade ' + r.status);
+        saknas.forEach((k, n) => hojdCache.set(k, j.elevation[n]));
+        onProg && onProg(saknas.length, saknas.length);
+        klar = true;
+      }
+    } catch (e) {
+      if (!/Failed to fetch|NetworkError|Load failed|aborted/i.test(e.message || '')) throw e;  // riktigt fel: visa det. nätfel: fall till direkt
     }
-    if (!j || !j.elevation) throw new Error('oväntat svar från höjdtjänsten');
-    del.forEach((k, n) => hojdCache.set(k, j.elevation[n]));
-    onProg && onProg(Math.min(i + 100, saknas.length), saknas.length);
-    if (i + 100 < saknas.length) await paus(150);
+  }
+  if (!klar) {
+    for (let i = 0; i < saknas.length; i += 100) {
+      const del = saknas.slice(i, i + 100), la = del.map(k => k.split(',')[0]), lo = del.map(k => k.split(',')[1]);
+      const url = `https://api.open-meteo.com/v1/elevation?latitude=${la.join(',')}&longitude=${lo.join(',')}`;
+      let j = null;
+      for (let försök = 0; försök < 4; försök++) {
+        const r = await fetch(url);
+        if (r.ok) { j = await r.json(); break; }
+        if (r.status === 429 && försök < 3) { await paus(800 * (försök + 1)); continue; }
+        throw new Error('höjdtjänsten svarade ' + r.status);
+      }
+      if (!j || !j.elevation) throw new Error('oväntat svar från höjdtjänsten');
+      del.forEach((k, n) => hojdCache.set(k, j.elevation[n]));
+      onProg && onProg(Math.min(i + 100, saknas.length), saknas.length);
+      if (i + 100 < saknas.length) await paus(150);
+    }
   }
   return pts.map(p => hojdCache.get(key(p)));
 }

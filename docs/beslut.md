@@ -9,6 +9,7 @@
 - **Punktberäkningen körs på knapptryck, inte vid varje flytt**, och koordinaterna nollställs vid omladdning (kartans vy sparas i localStorage). Det tomma läget uppmanar att välja punkter i kartan.
 - **Skog hämtas tills vidare från OpenStreetMap** (Overpass, `landuse=forest` och `natural=wood`), i både punktberäkning och spridningskarta. Anropen går via egen mellanstation `public/api/skog.php`, som hämtar i små rutor (0,02°, cachas 30 dygn per ruta i temp, flera Overpass-servrar), med Overpass direkt som reserv. Små frågor svarar stabilt; stora enskilda frågor gav 502. Värm ett område: `/api/skog.php?warm=1&bbox=…`. Test: `/api/skog.php?test=1`. OSM ger var skogen finns men inte höjden, så trädhöjden är ett antagande (förval 18 m, `th=` i adressen). Egna skogspartier och ”ingen skog” finns kvar (`sk=auto|egen|ingen`).
 - **Skogsstyrelsens trädhöjd är förberedd men avstängd.** `SKOG.langsLinje` (trädhöjdsraster 1 m, trädtopp = 90:e percentilen i 7 m fönster) och proxyn `public/api/tradhojd.php` finns kvar. Trädhöjdstjänsten svarar 401, och API:et för skogliga grunddata kräver OAuth-nyckel. Konto är begärt (dec 2026). Proxyn läser inloggning från `~/.ljudbanan/skogsstyrelsen.php` på servern.
+- **Höjddata går via egen mellanstation** `public/api/hojd.php` (Open-Meteo, hämtar i omgångar med paus och omförsök, cache 180 dygn), med Open-Meteo direkt som reserv. Löste 429 på kartans många punkter. Test: `/api/hojd.php?test=1`.
 - Med demohöjddata (ytmodell) kan skogen bli delvis dubbelräknad. Det försvinner med Lantmäteriets markhöjdmodell.
 
 ## Öppna frågor
