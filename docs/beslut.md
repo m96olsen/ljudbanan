@@ -37,6 +37,7 @@ Klar grund (additiv, rör inte gratissajten):
 Kvar innan det kan tas i bruk:
 1. **Spridningstillstånd lag 2016:319** – Henrik kollar.
 2. **Byt datakällor till kommersiellt tillåtna** – Lantmäteri-höjd (CC BY) i stället för Open-Meteo (gratisnivå ej kommersiell).
-3. **Konto + Stripe** – kräver Stripe-nycklar och DB-uppsättning; webhook markerar `kop.status='betald'` och skapar `omrade`.
+3. **Betalning: Swish Handel** (förberett, ej aktivt). `api/swish_skapa.php` skapar betalning, `api/swish_callback.php` låser upp vid PAID. Hjälpare i `api/lib/swish.php`, konfig i `api/lib/swish_config.php` (läser företag/certifikat/DB från `~/.ljudbanan/swish.php`). Testmiljö = Swish MSS. Kräver: org.nr + Swish Handel-avtal, klientcertifikat på servern, och att DB sätts upp. Endpoints svarar 503 tills dess.
+   - Konto (inloggning) kan läggas till ovanpå; gäst­köp via e-post stöds redan i schemat.
 4. **Koppla klienten till `berakna.php`** och visa maskerat läge i gränssnittet.
 5. Ladda ner Lantmäteri-höjdrutor per upplåst område vid köp (engångs).
