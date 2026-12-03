@@ -1,3 +1,11 @@
+# === UNDERHÅLL BÖRJAR — ta bort detta block för att öppna sajten igen ===
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_URI} !^/underhall\.php$
+  RewriteRule ^ /underhall.php [L]
+</IfModule>
+# === UNDERHÅLL SLUTAR ===
+
 DirectoryIndex index.html
 Options -Indexes
 <IfModule mod_headers.c>
