@@ -49,7 +49,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && isset($_GET['test'])) {
     require_once __DIR__ . '/lib/markhojd.php';
     $lmPa = Markhojd::konfigurerad($lmCfg);
     $lmH = $lmPa ? Markhojd::hojder($lmCfg, [[57.70, 11.95]]) : null;
+    require_once __DIR__ . '/lib/hojd_grid.php';
+    $grid = new HojdGrid(__DIR__ . '/../hojd');
     svara(200, [
+        'grid_omraden' => $grid->harOmraden(),
         'open_meteo_ok' => $e !== null, 'exempel' => $e,
         'markhojd_konfigurerad' => $lmPa,
         'markhojd_ok' => $lmH !== null,
@@ -80,12 +83,29 @@ if (is_readable($cacheFil) && time() - filemtime($cacheFil) < CACHE_TID) {
     svara(200, file_get_contents($cacheFil));
 }
 
-// 1:a hand: Lantmäteriet Markhöjd Direkt (bar mark, 1 m). 2:a hand: Open-Meteo (demo).
+// 1:a hand: nedladdad markhöjd (rutnät). 2:a hand: Markhöjd Direkt (om nyckel finns).
+// 3:e hand: Open-Meteo (demo).
 $elev = null; $kalla = 'open-meteo';
+$pkt = array_map(fn($i) => [(float) $la[$i], (float) $lo[$i]], array_keys($la));
+
+require_once __DIR__ . '/lib/hojd_grid.php';
+$grid = new HojdGrid(__DIR__ . '/../hojd');
+if ($grid->harOmraden()) {
+    $g = $grid->hojder($pkt);
+    if (array_filter($g, fn($v) => $v !== null)) {   // minst en punkt täcks av ett rutnät
+        $hal = array_keys(array_filter($g, fn($v) => $v === null));
+        if ($hal) {
+            $fb = hamtaBatch(array_map(fn($i) => $la[$i], $hal), array_map(fn($i) => $lo[$i], $hal));
+            if ($fb !== null) foreach ($hal as $k => $i) $g[$i] = $fb[$k];
+        }
+        $elev = array_map(fn($v) => $v === null ? 0.0 : $v, $g);
+        $kalla = 'lantmateriet-grid';
+    }
+}
+
 $lmCfg = require __DIR__ . '/lib/markhojd_config.php';
 require_once __DIR__ . '/lib/markhojd.php';
-if (Markhojd::konfigurerad($lmCfg)) {
-    $pkt = array_map(fn($i) => [(float) $la[$i], (float) $lo[$i]], array_keys($la));
+if ($elev === null && Markhojd::konfigurerad($lmCfg)) {
     $lm = Markhojd::hojder($lmCfg, $pkt);
     if ($lm !== null) {
         // Fyll eventuella hål (nodata) med Open-Meteo så profilen blir komplett.
