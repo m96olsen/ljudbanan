@@ -1,0 +1,93 @@
+# Laddar ner markhöjd för ett område och lägger rutnätet på Simply (~/ljudbanan.se/hojd/).
+# Körs manuellt: Actions → "Exportera höjdrutnät" → Run workflow, fyll i fälten.
+#
+# Extra hemligheter utöver deploy (Settings → Secrets and variables → Actions):
+#   LM_USER  Geotorget-användarnamn
+#   LM_PASS  Geotorget-lösenord
+# (SSH_HOST, SSH_USER, SSH_PRIVATE_KEY återanvänds från deploy.)
+name: Exportera höjdrutnät
+
+on:
+  workflow_dispatch:
+    inputs:
+      namn:
+        description: 'Områdesnamn (filnamn utan ändelse, t.ex. gpssk)'
+        required: true
+      lat:
+        description: 'Centrum latitud (WGS84), t.ex. 57.67150'
+        required: true
+      lon:
+        description: 'Centrum longitud (WGS84), t.ex. 11.94350'
+        required: true
+      halvsida:
+        description: 'Halva sidan i meter (2500 = 5x5 km)'
+        required: true
+        default: '2500'
+      steg:
+        description: 'Upplösning i meter (2 lagom, 1 finare, 5 grövre)'
+        required: true
+        default: '2'
+
+concurrency:
+  group: export-hojd
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Installera beroenden
+        run: pip install --quiet requests rasterio pyproj numpy
+
+      - name: Skapa inloggning
+        env:
+          LM_USER: ${{ secrets.LM_USER }}
+          LM_PASS: ${{ secrets.LM_PASS }}
+        run: |
+          if [ -z "$LM_USER" ] || [ -z "$LM_PASS" ]; then
+            echo "Saknar LM_USER/LM_PASS i repo-secrets." >&2; exit 1
+          fi
+          printf '%s\n%s\n' "$LM_USER" "$LM_PASS" > "$RUNNER_TEMP/inloggning.txt"
+
+      - name: Exportera rutnät
+        run: |
+          mkdir -p "$RUNNER_TEMP/ut"
+          python server/export_hojd.py \
+            --namn "${{ inputs.namn }}" \
+            --lat "${{ inputs.lat }}" --lon "${{ inputs.lon }}" \
+            --halvsida "${{ inputs.halvsida }}" --steg "${{ inputs.steg }}" \
+            --inloggning "$RUNNER_TEMP/inloggning.txt" \
+            --cache "$RUNNER_TEMP/cache" \
+            --ut "$RUNNER_TEMP/ut"
+          ls -la "$RUNNER_TEMP/ut"
+
+      - name: Förbered SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Ladda upp rutnät till Simply
+        env:
+          T: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$T" 'mkdir -p ~/ljudbanan.se/hojd'
+          scp -i ~/.ssh/id_deploy -o BatchMode=yes \
+            "$RUNNER_TEMP/ut/${{ inputs.namn }}.json" \
+            "$RUNNER_TEMP/ut/${{ inputs.namn }}.bin" \
+            "$T:~/ljudbanan.se/hojd/"
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$T" 'ls -la ~/ljudbanan.se/hojd'
+
+      - name: Städa
+        if: always()
+        run: rm -f ~/.ssh/id_deploy "$RUNNER_TEMP/inloggning.txt"
