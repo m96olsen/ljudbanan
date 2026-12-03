@@ -45,7 +45,16 @@ function hamtaBatch(array $la, array $lo): ?array {
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && isset($_GET['test'])) {
     $e = hamtaBatch(['57.70'], ['11.95']);
-    svara($e === null ? 502 : 200, ['open_meteo_ok' => $e !== null, 'exempel' => $e]);
+    $lmCfg = require __DIR__ . '/lib/markhojd_config.php';
+    require_once __DIR__ . '/lib/markhojd.php';
+    $lmPa = Markhojd::konfigurerad($lmCfg);
+    $lmH = $lmPa ? Markhojd::hojder($lmCfg, [[57.70, 11.95]]) : null;
+    svara(200, [
+        'open_meteo_ok' => $e !== null, 'exempel' => $e,
+        'markhojd_konfigurerad' => $lmPa,
+        'markhojd_ok' => $lmH !== null,
+        'markhojd_exempel' => $lmH,
+    ]);
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') svara(405, ['error' => ['message' => 'Endast POST']]);
@@ -71,15 +80,36 @@ if (is_readable($cacheFil) && time() - filemtime($cacheFil) < CACHE_TID) {
     svara(200, file_get_contents($cacheFil));
 }
 
-$elev = [];
-for ($i = 0; $i < count($la); $i += BATCH) {
-    $del = hamtaBatch(array_slice($la, $i, BATCH), array_slice($lo, $i, BATCH));
-    if ($del === null) svara(502, ['error' => ['message' => 'höjdtjänsten svarade inte']]);
-    foreach ($del as $v) $elev[] = $v;
-    if ($i + BATCH < count($la)) usleep(350000);   // takt mellan omgångar
+// 1:a hand: Lantmäteriet Markhöjd Direkt (bar mark, 1 m). 2:a hand: Open-Meteo (demo).
+$elev = null; $kalla = 'open-meteo';
+$lmCfg = require __DIR__ . '/lib/markhojd_config.php';
+require_once __DIR__ . '/lib/markhojd.php';
+if (Markhojd::konfigurerad($lmCfg)) {
+    $pkt = array_map(fn($i) => [(float) $la[$i], (float) $lo[$i]], array_keys($la));
+    $lm = Markhojd::hojder($lmCfg, $pkt);
+    if ($lm !== null) {
+        // Fyll eventuella hål (nodata) med Open-Meteo så profilen blir komplett.
+        $hal = array_keys(array_filter($lm, fn($v) => $v === null));
+        if ($hal) {
+            $fb = hamtaBatch(array_map(fn($i) => $la[$i], $hal), array_map(fn($i) => $lo[$i], $hal));
+            if ($fb !== null) foreach ($hal as $k => $i) $lm[$i] = $fb[$k];
+        }
+        $elev = array_map(fn($v) => $v === null ? 0.0 : $v, $lm);
+        $kalla = 'lantmateriet';
+    }
+}
+if ($elev === null) {
+    $elev = [];
+    for ($i = 0; $i < count($la); $i += BATCH) {
+        $del = hamtaBatch(array_slice($la, $i, BATCH), array_slice($lo, $i, BATCH));
+        if ($del === null) svara(502, ['error' => ['message' => 'höjdtjänsten svarade inte']]);
+        foreach ($del as $v) $elev[] = $v;
+        if ($i + BATCH < count($la)) usleep(350000);   // takt mellan omgångar
+    }
 }
 
-$svar = json_encode(['elevation' => $elev], JSON_UNESCAPED_SLASHES);
+$svar = json_encode(['elevation' => $elev, 'kalla' => $kalla], JSON_UNESCAPED_SLASHES);
 @file_put_contents($cacheFil, $svar, LOCK_EX);
 header('X-Cache: MISS');
+header('X-Kalla: ' . $kalla);
 svara(200, $svar);
