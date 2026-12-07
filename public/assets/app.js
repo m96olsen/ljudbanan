@@ -8,7 +8,7 @@ const NIVA_FARG = [['#F2C14E', '#9A6B00'], ['#E8843A', '#9C4A12'], ['#C8432B', '
 
 // ---------- Tillstånd ----------
 const S = { tab: 'punkt', skjut: null, mott: null, rikt: 350, vapen: 0, mark: 'A', terr: 'demo',
-  hk: 1.5, hm: 1.5, skog: [], skogKalla: 'auto', tradH: 18, radie: 2000, nivaer: [55, 65, 70], steg: 10 };
+  hk: 1.5, hm: 1.5, skog: [], skogKalla: 'auto', tradH: 18, radie: 2000, nivaer: [55, 65, 70], steg: 5 };
 const pick = { mode: null };
 
 function lasHash() {
@@ -376,12 +376,146 @@ function profilSvg(s, z, p, topp) {
 }
 
 // ---------- Spridningskarta ----------
+// ---------- Spridningskarta med Buller3-metoden (områden med förberäknad mark- och trädhöjd) ----------
+// Strålar med vinkelsteg, markprofil var 2:a meter, en beräkningspunkt var 10:e meter från 50 m,
+// konturer genom alla punkter (så att terrängskuggor syns som hål och öar).
+async function hamtaStralar(R, vs) {
+  if (!location.protocol.startsWith('http')) return null;
+  try {
+    const r = await fetch(`api/stralar.php?lat=${S.skjut[0].toFixed(6)}&lon=${S.skjut[1].toFixed(6)}&radie=${R}&vinkelsteg=${vs}`);
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!j.tackt) return null;
+    const dek = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Int16Array(u.buffer); };
+    return { nv: j.nv, ns: j.ns, vs: j.vinkelsteg, ps: j.profilsteg, z: dek(j.z), t: dek(j.t) };
+  } catch (e) { return null; }
+}
+
+function visaLegend(nivaer, R) {
+  if (legend) legend.remove();
+  legend = L.control({ position: 'topleft' });
+  legend.onAdd = () => { const d = L.DomUtil.create('div', 'lgd'); d.innerHTML = `<b>Maximal ljudnivå per skott</b><br>${nivaer.map((n, i) => ({ n, i })).reverse().map(({ n, i }) => `<i style="background:${NIVA_FARG[i % 5][0]}66;border-color:${NIVA_FARG[i % 5][1]}"></i>≥ ${n} dBA`).join('<br>')}<br><span style="color:#56605A">- - - Beräkningsgräns ${fmtM(R)} m</span>`; return d; };
+  legend.addTo(map);
+}
+
+const hexRgb = h => { const x = parseInt(h.slice(1), 16); return [(x >> 16) & 255, (x >> 8) & 255, x & 255]; };
+
+// Rastrerar ljudnivån till en bild över kartan: fyllda nivåband + konturlinjer (marching squares).
+function ritaFinLager(Lm, nv, nr, dist, vs, nivaer, R) {
+  const lat0 = S.skjut[0], lon0 = S.skjut[1], ky = 111320, kx = 111320 * Math.cos(rad(lat0));
+  const dlat = R * 1.02 / ky, dlon = R * 1.02 / kx;
+  const W = Math.min(900, Math.max(450, Math.round(R / 2.5))), H = W;
+  const val = new Float32Array(W * H), dq = dist[1] - dist[0];
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const dy = (dlat - (py + 0.5) / H * 2 * dlat) * ky, dx = (-dlon + (px + 0.5) / W * 2 * dlon) * kx, d = Math.hypot(dx, dy);
+    let v = NaN;
+    if (d < dist[0]) v = 999;                                  // innanför 50 m: högsta bandet, som i Buller3
+    else if (d <= R) {
+      let b = deg(Math.atan2(dx, dy)); if (b < 0) b += 360;
+      const fk = b / vs, k0 = Math.floor(fk) % nv, k1 = (k0 + 1) % nv, wk = fk - Math.floor(fk);
+      const fq = (d - dist[0]) / dq, q0 = Math.min(nr - 1, Math.floor(fq)), q1 = Math.min(nr - 1, q0 + 1), wq = Math.min(1, fq - q0);
+      const a0 = Lm[k0 * nr + q0] + (Lm[k0 * nr + q1] - Lm[k0 * nr + q0]) * wq;
+      const a1 = Lm[k1 * nr + q0] + (Lm[k1 * nr + q1] - Lm[k1 * nr + q0]) * wq;
+      v = a0 + (a1 - a0) * wk;
+    }
+    val[py * W + px] = v;
+  }
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d'), img = cx.createImageData(W, H);
+  const fyll = nivaer.map((n, i) => hexRgb(NIVA_FARG[i % NIVA_FARG.length][0]));
+  for (let i = 0; i < W * H; i++) {
+    const v = val[i]; if (!(v === v)) continue;
+    let b = -1; for (let k = nivaer.length - 1; k >= 0; k--) if (v >= nivaer[k]) { b = k; break; }
+    if (b < 0) continue;
+    const [r, g, bl] = fyll[b]; img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = bl; img.data[i * 4 + 3] = Math.round(255 * (0.22 + 0.08 * b));
+  }
+  cx.putImageData(img, 0, 0);
+  cx.lineWidth = Math.max(2, W / 380); cx.lineCap = 'round';
+  nivaer.forEach((n, i) => {
+    cx.strokeStyle = NIVA_FARG[i % NIVA_FARG.length][1]; cx.beginPath();
+    const ip = (p, q) => (p === p && q === q && q !== p) ? Math.min(1, Math.max(0, (n - p) / (q - p))) : 0.5;
+    const seg = (p, q) => { cx.moveTo(p[0], p[1]); cx.lineTo(q[0], q[1]); };
+    for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+      const a = val[y * W + x], b = val[y * W + x + 1], c = val[(y + 1) * W + x + 1], d = val[(y + 1) * W + x];
+      const kod = (a >= n ? 8 : 0) | (b >= n ? 4 : 0) | (c >= n ? 2 : 0) | (d >= n ? 1 : 0);
+      if (kod === 0 || kod === 15) continue;
+      const T = [x + ip(a, b) + 0.5, y + 0.5], Rr = [x + 1.5, y + ip(b, c) + 0.5], Bo = [x + ip(d, c) + 0.5, y + 1.5], Le = [x + 0.5, y + ip(a, d) + 0.5];
+      switch (kod) {
+        case 1: case 14: seg(Le, Bo); break; case 2: case 13: seg(Bo, Rr); break;
+        case 3: case 12: seg(Le, Rr); break; case 4: case 11: seg(T, Rr); break;
+        case 6: case 9: seg(T, Bo); break; case 7: case 8: seg(Le, T); break;
+        case 5: seg(Le, T); seg(Bo, Rr); break; case 10: seg(T, Rr); seg(Le, Bo); break;
+      }
+    }
+    cx.stroke();
+  });
+  return L.imageOverlay(cv.toDataURL(), [[lat0 - dlat, lon0 - dlon], [lat0 + dlat, lon0 + dlon]], { interactive: false });
+}
+
+async function kartaFin(data, namn, g, v, R, prog) {
+  const skog = S.skogKalla === 'auto';
+  const { nv, ns, vs, ps } = data;
+  const s = new Float64Array(ns); for (let i = 0; i < ns; i++) s[i] = i * ps;
+  const jStart = Math.round(50 / ps), jSteg = Math.round(10 / ps);
+  const nr = Math.floor((ns - 1 - jStart) / jSteg) + 1;
+  const dist = new Float64Array(nr); for (let q = 0; q < nr; q++) dist[q] = (jStart + q * jSteg) * ps;
+  const Lm = new Float32Array(nv * nr), z = new Float64Array(ns), topp = new Float64Array(ns);
+  let harSkog = false, harLaser = false;
+  for (let k = 0; k < nv; k++) {
+    if (k % 4 === 0) { prog(`Beräknar ljudnivåer … ${Math.round(100 * k / nv)} %`, 0.2 + 0.7 * k / nv); await new Promise(r => setTimeout(r)); }
+    const a = alfa(k * vs, S.rikt);
+    for (let i = 0; i < ns; i++) {
+      z[i] = data.z[k * ns + i] / 10;
+      const tv = data.t[k * ns + i], th = tv === -32768 ? 0 : tv / 10;
+      if (tv !== -32768) harLaser = true;
+      topp[i] = skog && th >= 2 ? z[i] + th : NaN;
+      if (skog && th >= 2) harSkog = true;
+    }
+    for (let q = 0; q < nr; q++) {
+      const j = jStart + q * jSteg;
+      const p = BM.profil(s.subarray(0, j + 1), z.subarray(0, j + 1), skog ? topp.subarray(0, j + 1) : null, S.hk, S.hm);
+      Lm[k * nr + q] = BM.lm(v, g, a, s[j], p.h, p.he, p.ltot, S.mark).LM;
+    }
+  }
+  prog('Ritar kartan …', 0.93); await new Promise(r => setTimeout(r));
+  const nivaer = [...S.nivaer].sort((a, b) => a - b);
+  const resultat = nivaer.map(n => {
+    let max = 0, brg = 0, nar = false;
+    for (let k = 0; k < nv; k++) for (let q = nr - 1; q >= 0; q--) if (Lm[k * nr + q] >= n) {
+      if (dist[q] > max) { max = dist[q]; brg = k * vs; }
+      if (q === nr - 1) nar = true;
+      break;
+    }
+    return { max, brg, nar };
+  });
+  lagerKarta.clearLayers();
+  ritaFinLager(Lm, nv, nr, dist, vs, nivaer, R).addTo(lagerKarta);
+  L.circle(S.skjut, { radius: R, color: '#56605A', weight: 1.5, dashArray: '6 6', fill: false, interactive: false }).addTo(lagerKarta);
+  visaLegend(nivaer, R);
+  map.fitBounds(L.latLng(S.skjut).toBounds(R * 2.15));
+  const tr = nivaer.map((n, i) => ({ n, r: resultat[i] })).reverse().map(({ n, r }) => `<tr><th scope="row">${n} dBA</th><td class="v" style="text-align:left">${r.max ? fmtM(r.max) + ' m' : '–'}</td><td>${r.max ? kompass(r.brg) + ' (' + r.brg + '°)' : 'Nås inte utanför 50 m'}${r.nar ? ' · <b style="color:#A3271B">når beräkningsgränsen – öka radien</b>' : ''}</td></tr>`).join('');
+  const skogTxt = !skog ? 'Skog ingår inte.' : harSkog ? 'Skog ingår med trädhöjd ur Lantmäteriets laserdata.' : harLaser ? 'Ingen skog ≥ 2 m längs strålarna enligt laserdata.' : 'Laserdata saknas här, så skog ingår inte.';
+  $('res-karta').innerHTML = `
+   <section class="card" style="padding:14px 10px">
+    <div class="row" style="justify-content:space-between;margin:4px 10px 6px"><h2>Så långt når nivåerna</h2><span class="hint">${namn} · skjutriktning ${S.rikt}° · mark ${S.mark}${skog && harSkog ? ' · skog laser' : skog ? '' : ' · utan skog'}</span></div>
+    <div style="overflow-x:auto"><table class="res"><thead><tr><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Nivå</th><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Når som längst</th><th scope="col" style="font-family:var(--sans);font-weight:600;color:var(--muted)">Riktning</th></tr></thead><tbody>${tr}</tbody></table></div>
+   </section>
+   <div class="note">Kartan visar för varje punkt nivån vid medvind mot just den punkten – alltså värsta fallet åt alla håll. Beräknad med Lantmäteriets markhöjd: strålar var ${vs}°, en beräkningspunkt var 10:e meter från 50 m och markprofil var 2:a meter. ${skogTxt} Där terrängen skuggar syns hål i kurvorna, och där den öppnar sig igen kan öar uppstå längre bort.</div>`;
+}
+
 async function beraknaKarta() {
   if (!S.skjut) { $('res-karta').innerHTML = '<div class="note">Välj skjutplats i kartan först – klicka där man skjuter.</div>'; return; }
   if (!S.nivaer.length) { $('res-karta').innerHTML = '<div class="note">Lägg till minst en nivå att rita.</div>'; return; }
   const btn = $('btn-berakna'); btn.disabled = true; $('prog').classList.remove('hidden');
   const prog = (t, f) => { $('prog-txt').textContent = t; $('prog').firstElementChild.style.width = Math.round(f * 100) + '%'; };
   const [namn, g, v] = VAPEN[S.vapen], R = S.radie, steg = R > 1000 ? 100 : 50;
+  prog('Hämtar mark- och trädhöjd …', 0.1);
+  const finData = await hamtaStralar(R, S.steg);
+  if (finData) {
+    try { await kartaFin(finData, namn, g, v, R, prog); }
+    finally { btn.disabled = false; $('prog').classList.add('hidden'); $('prog-txt').textContent = ''; }
+    return;
+  }
   const vinklar = []; for (let a = 0; a < 360; a += S.steg) vinklar.push(a);
   const s = []; for (let x = 0; x <= R + 1; x += steg) s.push(x);
   const pts = vinklar.flatMap(a => s.map(x => x === 0 ? S.skjut : dest(S.skjut, a, x)));
@@ -424,10 +558,7 @@ async function beraknaKarta() {
     const poly = vinklar.map((a, k) => rr[k] > 0 ? dest(S.skjut, a, rr[k]) : S.skjut);
     L.polygon(poly, { color: st, weight: 2.5, fillColor: f, fillOpacity: 0.28, smoothFactor: 1 }).bindTooltip(`≥ ${nivaer[i]} dBA`, { sticky: true }).addTo(lagerKarta);
   });
-  if (legend) legend.remove();
-  legend = L.control({ position: 'topleft' });
-  legend.onAdd = () => { const d = L.DomUtil.create('div', 'lgd'); d.innerHTML = `<b>Maximal ljudnivå per skott</b><br>${nivaer.map((n, i) => ({ n, i })).reverse().map(({ n, i }) => `<i style="background:${NIVA_FARG[i % 5][0]}66;border-color:${NIVA_FARG[i % 5][1]}"></i>≥ ${n} dBA`).join('<br>')}<br><span style="color:#56605A">- - - Beräkningsgräns ${fmtM(R)} m</span>`; return d; };
-  legend.addTo(map);
+  visaLegend(nivaer, R);
   map.fitBounds(L.latLng(S.skjut).toBounds(R * 2.15));
   const tr = nivaer.map((n, i) => ({ n, r: resultat[i] })).reverse().map(({ n, r }) => `<tr><th scope="row">${n} dBA</th><td class="v" style="text-align:left">${r.max ? fmtM(r.max) + ' m' : '–'}</td><td>${r.max ? kompass(r.brg) + ' (' + r.brg + '°)' : 'Nås inte utanför 50 m'}${r.nar ? ' · <b style="color:#A3271B">når beräkningsgränsen – öka radien</b>' : ''}</td></tr>`).join('');
   $('res-karta').innerHTML = `

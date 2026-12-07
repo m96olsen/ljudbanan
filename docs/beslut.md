@@ -12,6 +12,8 @@
 - **Höjddata går via egen mellanstation** `public/api/hojd.php` (Open-Meteo, hämtar i omgångar med paus och omförsök, cache 180 dygn), med Open-Meteo direkt som reserv. Löste 429 på kartans många punkter. Test: `/api/hojd.php?test=1`.
 - Med demohöjddata (ytmodell) kan skogen bli delvis dubbelräknad. Det försvinner med Lantmäteriets markhöjdmodell.
 
+- **Spridningskartan räknas som Buller3 i bearbetade områden** (dec 2026): `api/stralar.php` skickar mark- och trädhöjd längs strålar (vinkelsteg, 2 m profil) ur rutnäten; webbläsaren räknar en punkt var 10:e meter från 50 m med samma modell och ritar fyllda nivåband + konturer (öar och hål syns). Verifierat mot Buller3:s `berakna_strale` på samma data: identisk räckvidd. Utanför bearbetade områden används den äldre strålmetoden (längsta avstånd per stråle). Standard vinkelsteg 5°.
+
 ## Öppna frågor
 
 1. **Höjddata från Lantmäteriet.** Markhöjdmodellen och Laserdata Nedladdning, skog är öppna data (CC BY 4.0), men nedladdning kräver inloggning. Frågan till Lantmäteriet: får en publik tjänst hämta data på begäran via ett konto, eller finns ett lämpligare API? Alternativ: ladda ner ett begränsat område i förväg och lägga upp det som egna filer.

@@ -10,6 +10,7 @@ final class HojdGrid
 {
     private array $omr = [];      // laddade headers
     private array $fh = [];       // öppna filhandtag per område
+    private array $mem = [];      // hela rutnätsfilen i minnet (snabbt vid många punkter)
 
     public function __construct(string $dir)
     {
@@ -33,11 +34,22 @@ final class HojdGrid
     {
         if ($r < 0 || $c < 0 || $r >= $m['nrows'] || $c >= $m['ncols']) return null;
         $nyckel = $m['_bin'];
-        if (!isset($this->fh[$nyckel])) $this->fh[$nyckel] = fopen($m['_bin'], 'rb');
-        $f = $this->fh[$nyckel]; if (!$f) return null;
-        if (fseek($f, ($r * $m['ncols'] + $c) * 2) !== 0) return null;
-        $raw = fread($f, 2); if ($raw === false || strlen($raw) < 2) return null;
-        $u = unpack('v', $raw)[1]; $v = $u >= 32768 ? $u - 65536 : $u;
+        $o = ($r * $m['ncols'] + $c) * 2;
+        if (!array_key_exists($nyckel, $this->mem)) {
+            $this->mem[$nyckel] = filesize($nyckel) <= 64 * 1024 * 1024 ? file_get_contents($nyckel) : null;
+        }
+        $b = $this->mem[$nyckel];
+        if ($b !== null && $b !== false) {
+            if ($o + 1 >= strlen($b)) return null;
+            $u = ord($b[$o]) | (ord($b[$o + 1]) << 8);
+        } else {
+            if (!isset($this->fh[$nyckel])) $this->fh[$nyckel] = fopen($nyckel, 'rb');
+            $f = $this->fh[$nyckel]; if (!$f) return null;
+            if (fseek($f, $o) !== 0) return null;
+            $raw = fread($f, 2); if ($raw === false || strlen($raw) < 2) return null;
+            $u = unpack('v', $raw)[1];
+        }
+        $v = $u >= 32768 ? $u - 65536 : $u;
         return $v === (int) $m['nodata'] ? null : $v * (float) $m['scale'];
     }
 
@@ -60,6 +72,9 @@ final class HojdGrid
         }
         return null;
     }
+
+    // Höjd i en SWEREF 99 TM-punkt (publik variant).
+    public function iSweref(float $e, float $n): ?float { return $this->iPunkt($e, $n); }
 
     // Höjder (m) för punkter [[lat,lon],...]; null per punkt utanför rutnäten.
     public function hojder(array $pts): array
