@@ -1,4 +1,5 @@
-// Skog längs en linje. Används nu: skogsytor från OpenStreetMap (antagen trädhöjd).
+// Skog längs en linje. Används: trädhöjd ur Lantmäteriets laserdata där området är bearbetat,
+// annars skogsytor från OpenStreetMap (antagen trädhöjd).
 // Förberett: Skogsstyrelsens trädhöjdsraster (Laserdata skog, 1 × 1 m, decimeter) – kräver konto.
 // Skogsstyrelsens öppna data: CC0. Underlag: Laserdata Nedladdning, skog © Lantmäteriet (CC BY 4.0).
 const SKOG = (() => {
@@ -153,6 +154,20 @@ const SKOG = (() => {
   }
   const ruta = (pts, marg = 0.0005) => [Math.min(...pts.map(p => p[0])) - marg, Math.min(...pts.map(p => p[1])) - marg, Math.max(...pts.map(p => p[0])) + marg, Math.max(...pts.map(p => p[1])) + marg];
 
-  return { TJANST, sweref, trädtoppar, perStation, hamta, langsLinje, ytor, iSkog, osmSkog, ruta };
+  // ---------- Trädhöjd ur Lantmäteriets laserdata (förberäknade områden på servern) ----------
+  // Returnerar trädhöjd över mark (m) per punkt: null = utanför bearbetade områden, 0 = ingen skog.
+  // Returnerar null om servern inte svarar (då används OpenStreetMap).
+  async function laserTrad(pts, timeout = 20000) {
+    if (!location.protocol.startsWith('http')) return null;
+    const ac = new AbortController(), tid = setTimeout(() => ac.abort(), timeout);
+    try {
+      const r = await fetch('api/trad.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points: pts }), signal: ac.signal });
+      if (!r.ok) return null;
+      const j = await r.json();
+      return Array.isArray(j.trad) && j.trad.length === pts.length ? j.trad : null;
+    } catch (e) { return null; } finally { clearTimeout(tid); }
+  }
+
+  return { TJANST, sweref, trädtoppar, perStation, hamta, langsLinje, ytor, iSkog, osmSkog, ruta, laserTrad };
 })();
 if (typeof module !== 'undefined') module.exports = SKOG;
