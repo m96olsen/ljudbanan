@@ -516,7 +516,8 @@ async function beraknaKarta() {
     finally { btn.disabled = false; $('prog').classList.add('hidden'); $('prog-txt').textContent = ''; }
     return;
   }
-  const vinklar = []; for (let a = 0; a < 360; a += S.steg) vinklar.push(a);
+  // Reservmetoden (obearbetade områden) bygger på publika tjänster: högst 36 strålar för att inte strypas.
+  const vstegR = Math.max(S.steg, 10), vinklar = []; for (let a = 0; a < 360; a += vstegR) vinklar.push(a);
   const s = []; for (let x = 0; x <= R + 1; x += steg) s.push(x);
   const pts = vinklar.flatMap(a => s.map(x => x === 0 ? S.skjut : dest(S.skjut, a, x)));
   let z, fel = '', toppAlla = null, skogKalla = null, skogFel = '';
@@ -524,7 +525,7 @@ async function beraknaKarta() {
   catch (e) { fel = e.message; z = pts.map(() => 0); }
   if (S.skogKalla === 'auto') {
     prog('Hämtar skog …', 0.72);
-    const tr = await tradtoppar(pts, z, SKOG.ruta([dest(S.skjut, 0, R), dest(S.skjut, 90, R), dest(S.skjut, 180, R), dest(S.skjut, 270, R)], 0.001), 30000);
+    const tr = await tradtoppar(pts, z, SKOG.ruta([dest(S.skjut, 0, R), dest(S.skjut, 90, R), dest(S.skjut, 180, R), dest(S.skjut, 270, R)], 0.001), 60000);
     toppAlla = tr.topp; skogKalla = tr.kalla; skogFel = tr.fel;
   }
   prog('Beräknar ljudnivåer …', 0.85); await new Promise(r => setTimeout(r));
