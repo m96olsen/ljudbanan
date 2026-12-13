@@ -33,12 +33,12 @@ export class Rutnat {
 
 export async function hamtaRuta(plats, hs, steg, demoOpt) {
   try {
-    const r = await fetch(`../api/ruta.php?lat=${plats[0]}&lon=${plats[1]}&halvsida=${hs}&steg=${steg}`);
+    const r = await fetch(`../api/ruta.php?lat=${plats[0]}&lon=${plats[1]}&halvsida=${hs}&steg=${steg}`, { cache: 'no-cache' });
     if (r.ok) {
       const d = await r.json();
       if (d.tackt) return { demo: false, e0: d.e0, n0: d.n0, grid: new Rutnat(d.n, d.steg, b64i16(d.z), b64i16(d.t)) };
     }
-  } catch (_) { /* faller tillbaka på demodata */ }
+  } catch (e) { console.warn('Laserdata kunde inte hämtas', e); }
   return { demo: true, grid: demoRuta(hs, steg, demoOpt) };
 }
 

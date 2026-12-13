@@ -13,7 +13,8 @@ require __DIR__ . '/lib/hojd_grid.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
-header('Cache-Control: public, max-age=86400');
+// Bara lyckade svar får cachas – ett nytt område ska synas direkt efter export
+header('Cache-Control: no-store');
 
 function svara(int $k, array $d): never { http_response_code($k); echo json_encode($d, JSON_UNESCAPED_SLASHES); exit; }
 
@@ -43,5 +44,6 @@ for ($r = 0; $r < $n; $r++) {
         $t .= $pk($harTrad ? $trad->iSweref($ee, $nn) : null);
     }
 }
+header('Cache-Control: public, max-age=3600');
 svara(200, ['tackt' => true, 'n' => $n, 'steg' => $steg, 'e0' => round($e0, 2), 'n0' => round($n0, 2),
             'z' => base64_encode($z), 't' => base64_encode($t)]);
