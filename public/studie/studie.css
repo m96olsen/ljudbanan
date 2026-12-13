@@ -1,0 +1,53 @@
+/* 3D-studien – bygger på ../assets/style.css */
+body{background:#F6F5F0}
+header.top .in{flex-wrap:nowrap}
+.st-wrap{max-width:860px;margin:0 auto;padding:28px 18px 40px;display:flex;flex-direction:column;gap:16px}
+.st-h1{margin:0;font-family:var(--disp);font-weight:900;font-size:clamp(34px,8vw,56px);line-height:1.02;letter-spacing:-.03em}
+.st-h2{margin:0 0 6px;font-family:var(--disp);font-weight:800;font-size:22px;letter-spacing:-.01em}
+.st-sub{margin:0;font-size:17px;color:var(--muted);line-height:1.5}
+.st-plats{margin:0;font-size:16px;color:#5A6270}
+.st-kort{background:#fff;border:2px solid #111;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+/* Steglistan */
+.steg-kort{padding:28px 24px;gap:10px}
+.steg{list-style:none;margin:14px 0 4px;padding:0;display:flex;flex-direction:column;align-items:stretch;gap:14px;text-align:left}
+.steg li{display:flex;justify-content:flex-start;width:100%;gap:16px;align-items:center;font-size:18px;color:#9AA0A8;line-height:1.35}
+.steg li::before{content:'';flex:0 0 auto;width:14px;height:14px;border-radius:50%;border:2px solid #C4C8CE;background:#fff;box-sizing:border-box}
+.steg li.klar{color:#2A3140}
+.steg li.klar::before{background:#1B2233;border-color:#1B2233}
+.steg li.aktiv{color:#111;font-weight:700}
+.steg li.aktiv::before{width:18px;height:18px;margin:-2px;background:var(--gul);border:2.5px solid #111;animation:puls 1.1s ease-in-out infinite}
+.steg li.fel{color:var(--err);font-weight:700}
+.steg li.fel::before{background:var(--err);border-color:var(--err)}
+.steg li small{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+@keyframes puls{50%{transform:scale(.8)}}
+@media (prefers-reduced-motion:reduce){.steg li.aktiv::before{animation:none}}
+.st-not{font-size:15px;margin:8px 0 0}
+
+/* Resultatet */
+.vy3d{position:relative;height:min(62vh,560px);min-height:320px;border:2px solid #C9CCD1;border-radius:14px;overflow:hidden;background:#A9BCC9;touch-action:none}
+.vy3d canvas{display:block;width:100%!important;height:100%!important}
+.etiketter{position:absolute;inset:0;pointer-events:none;z-index:2}
+.etikett{position:absolute;transform:translate(-50%,-100%);background:#fff;border:1.5px solid #B9BDC4;border-radius:7px;padding:4px 9px 5px;text-align:center;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.15);font-size:13px;font-weight:700;color:#1B2233}
+.etikett small{display:block;font-size:10.5px;font-weight:500;color:#5A6270}
+.etikett.gul{background:var(--gul);border-color:#111}
+.vy-knappar{position:absolute;right:10px;bottom:10px;z-index:3}
+.vy-knappar .btn{min-height:36px;font-size:13px;background:rgba(255,255,255,.92)}
+.st-dra{margin:-8px 0 0}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:#2A3140}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:16px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,.25)}
+.siffra{margin-top:10px}
+.st-big{margin:0;font-family:var(--disp);font-weight:900;font-size:clamp(56px,16vw,104px);line-height:.95;letter-spacing:-.04em;color:#1B2233}
+.st-big-sub{margin:8px 0 0;font-size:clamp(18px,4.6vw,24px);color:#5A6270;line-height:1.3}
+.st-hr{border:0;border-top:2px solid #DCDDDF;margin:6px 0}
+.st-text{margin:0;font-size:clamp(18px,4.6vw,22px);line-height:1.5;color:#1B2233}
+.las-upp{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;border:2px solid #B9BDC4;border-radius:14px;padding:16px 18px;background:#fff;font-size:16px;line-height:1.45}
+.las-upp:empty{display:none}
+.las-upp .btn{background:var(--gul);border-color:var(--gul);font-family:var(--disp);font-weight:800;font-size:17px;min-height:48px;padding:0 20px}
+.las-upp .btn:disabled{opacity:.7;cursor:default}
+.dold{filter:blur(7px);user-select:none}
+#res-tab td.v{width:1%}
+.demo{background:#FFE3DD;border:2px solid var(--err);border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600}
+@media (max-width:520px){.las-upp .btn{width:100%;justify-content:center}}

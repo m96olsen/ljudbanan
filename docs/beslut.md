@@ -14,6 +14,8 @@
 
 - **Spridningskartan räknas som Buller3 i bearbetade områden** (dec 2026): `api/stralar.php` skickar mark- och trädhöjd längs strålar (vinkelsteg, 2 m profil) ur rutnäten; webbläsaren räknar en punkt var 10:e meter från 50 m med samma modell och ritar fyllda nivåband + konturer (öar och hål syns). Verifierat mot Buller3:s `berakna_strale` på samma data: identisk räckvidd. Utanför bearbetade områden används den äldre strålmetoden (längsta avstånd per stråle). Standard vinkelsteg 5°.
 
+- **3D-studie (prototyp, dec 2026):** `public/studie/` – stegsida och resultatsida i Soltvilling-stil (3D-vy, en stor siffra, upplåsningsruta). Terräng och trädhöjd ur de bearbetade laserrutnäten via `api/ruta.php` (kvadrat runt skjutplatsen), hus ur OpenStreetMap via `api/hus.php` (Overpass, cache 30 dygn). Husens höjd tas ur laserrutnätet (taket syns som "trädhöjd"), och husens celler räknas inte som skog. Nivån räknas vid husväggen närmast skjutplatsen med samma modell (`BM.profil` + `BM.lm`). Husen skärmar inte i beräkningen. Saknas laserdata visas demoterräng. Three.js 0.160 från unpkg. Upplåsningen är bara utseende än (gratis inom GPSSK-området, suddigt utanför).
+
 ## Öppna frågor
 
 1. **Höjddata från Lantmäteriet.** Markhöjdmodellen och Laserdata Nedladdning, skog är öppna data (CC BY 4.0), men nedladdning kräver inloggning. Frågan till Lantmäteriet: får en publik tjänst hämta data på begäran via ett konto, eller finns ett lämpligare API? Alternativ: ladda ner ett begränsat område i förväg och lägga upp det som egna filer.
