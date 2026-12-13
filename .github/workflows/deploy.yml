@@ -49,7 +49,10 @@ jobs:
           # Versionsnummer på resurserna så att webbläsare hämtar nya filer efter varje publicering
           V="${GITHUB_SHA::8}"
           sed -i "s#assets/\(style.css\|modell.js\|vapen.js\|skog.js\|app.js\)\"#assets/\1?v=$V\"#g" public/index.html
+          sed -i "s#\(\.\./assets/[a-z]*\.js\|\.\./assets/style\.css\|studie\.js\|studie\.css\)\"#\1?v=$V\"#g" public/studie/index.html
           grep -n 'assets/' public/index.html
+          sed -i "s#\(\.\./assets/[a-z]*\.js\|\.\./assets/style\.css\|\.\./studie/studie\.css\|sol\.js\|sol\.css\)\"#\1?v=$V\"#g" public/sol/index.html
+          grep -n '?v=' public/studie/index.html public/sol/index.html
           tar czf "$RUNNER_TEMP/public.tgz" -C public .
 
       - name: Förbered SSH
