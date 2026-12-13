@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>Solstudie i 3D – prototyp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../studie/studie.css">
+<link rel="stylesheet" href="sol.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header class="top"><div class="in">
+<a href="./" class="logo" aria-label="Solstudie – ny adress"><span class="logo-badge sol-badge" aria-hidden="true">☀</span><span class="logo-txt">sol<span>studie</span></span></a>
+<span class="badge-test">Prototyp</span>
+</div></header>
+
+<!-- 1. Adress -->
+<main id="vy-form" class="st-wrap" hidden>
+ <h1 class="st-h1">Hur mycket sol får huset?</h1>
+ <p class="st-sub">Skriv en adress. Studien byggs ur Lantmäteriets laserskanning – terrängen, träden och husen runt omkring – och räknar solen timme för timme, hela året.</p>
+ <form id="form" class="st-kort" onsubmit="return false">
+  <div class="fld"><label for="f-adress">Adress</label><input type="text" id="f-adress" autocomplete="street-address" placeholder="Gata och nummer, ort">
+   <span class="hint">Eller klistra in koordinater (lat, lon).</span></div>
+  <div id="f-traffar" class="traffar"></div>
+  <button class="btn primary" id="f-sok" type="submit">Bygg studien</button>
+ </form>
+</main>
+
+<!-- 2. Bygger studien -->
+<main id="vy-steg" class="st-wrap" hidden aria-live="polite">
+ <div class="st-kort steg-kort">
+  <h1 class="st-h1">Bygger studien</h1>
+  <p class="st-plats" id="steg-plats"></p>
+  <ol class="steg" id="steg"></ol>
+  <p class="hint st-not" id="steg-not">Tar vanligtvis en halv till en minut. Områden som redan är hämtade går fortare.</p>
+ </div>
+</main>
+
+<!-- 3. Studien -->
+<main id="vy-res" hidden>
+ <section class="sol-vy" id="vy3d">
+  <div class="sol-topp">
+   <p class="sol-adress" id="sol-adress"></p>
+   <div class="sol-flikar" role="tablist" aria-label="Visning">
+    <button role="tab" data-flik="verk" aria-selected="true">Verklighet</button>
+    <button role="tab" data-flik="tim" aria-selected="false">Soltimmar</button>
+    <button role="tab" data-flik="fasad" aria-selected="false">Fasader och ljus</button>
+    <button role="tab" data-flik="solel" aria-selected="false">Solel</button>
+   </div>
+   <p class="sol-forkl" id="sol-forkl"></p>
+  </div>
+  <div class="etiketter" id="etiketter"></div>
+  <div class="sol-skala" id="sol-skala" aria-hidden="true"><i></i><span></span></div>
+  <button class="sol-kompass" id="sol-kompass" type="button" aria-label="Vrid så att norr är uppåt"><svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><g id="nal"><path d="M20 5l5 15h-10z" fill="#1B2233"/><path d="M20 35l-5-15h10z" fill="#C7CBD1"/><text x="20" y="4.5" font-size="6" text-anchor="middle" font-family="Inter,sans-serif" font-weight="700" fill="#1B2233">N</text></g></svg></button>
+  <button class="sol-analysknapp" id="sol-analysknapp" type="button" aria-expanded="false" aria-controls="sol-analys">Analys</button>
+  <aside class="sol-analys" id="sol-analys" hidden><button class="stang" id="sol-analys-stang" type="button" aria-label="Stäng">×</button><div id="sol-analys-in"></div></aside>
+  <div class="sol-legend" id="sol-legend"></div>
+  <p class="sol-kallrad">Geodata © Lantmäteriet, CC BY 4.0, bearbetad · Hus © OpenStreetMap</p>
+ </section>
+
+ <section class="sol-reglage">
+  <div class="sol-datum"><b id="sol-datum"></b><span id="sol-lage"></span></div>
+  <div class="sol-rad">
+   <label for="r-tid">Tid</label>
+   <div class="sol-slid"><input type="range" id="r-tid" min="0" max="1430" step="10"><div class="sol-ticks"><span>03</span><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span></div></div>
+   <button class="btn" id="b-dygn" type="button">Spela dygn</button>
+  </div>
+  <div class="sol-rad">
+   <label for="r-man">Månad</label>
+   <div class="sol-slid"><input type="range" id="r-man" min="0" max="11" step="1"><div class="sol-ticks man"><span>jan</span><span>mar</span><span>maj</span><span>jul</span><span>sep</span><span>nov</span></div></div>
+   <button class="btn" id="b-ar" type="button">Spela år</button>
+  </div>
+ </section>
+
+ <div class="st-wrap sol-sammanf">
+  <p class="st-plats" id="res-kalla"></p>
+  <h2 class="st-h1 sol-rubrik" id="res-rubrik"></h2>
+  <section class="siffra"><p class="st-big" id="res-big"></p><p class="st-big-sub" id="res-big-sub"></p></section>
+  <hr class="st-hr">
+  <p class="st-text" id="res-text"></p>
+  <section id="res-fasad"></section>
+  <section id="res-solel"></section>
+  <div class="note" id="res-not"></div>
+  <p class="hint" id="res-kallor"></p>
+  <div class="knapprad"><a class="btn" href="./">Ny adress</a></div>
+ </div>
+</main>
+
+<footer class="fot"><div class="in"><span>Prototyp på ljudbanan.se</span><span>Höjd- och laserdata © Lantmäteriet, CC BY 4.0 · Hus och adresser © OpenStreetMap-bidragsgivare</span></div></footer>
+
+<script src="../assets/skog.js"></script>
+<script type="module" src="sol.js"></script>
+</body>
+</html>
