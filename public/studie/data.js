@@ -86,6 +86,30 @@ export async function hamtaHus(plats, hs, lokal) {
   return null;
 }
 
+export async function hamtaVagar(plats, hs, lokal) {
+  const dla = hs / 111320, dlo = hs / (111320 * Math.cos(rad(plats[0])));
+  const bbox = [plats[0] - dla, plats[1] - dlo, plats[0] + dla, plats[1] + dlo].map(v => v.toFixed(5)).join(',');
+  for (let f = 0; f < 2; f++) {
+    try {
+      const r = await fetch(`../api/vagar.php?bbox=${bbox}`);
+      if (r.ok) { const d = await r.json(); return d.vagar.map(v => ({ ...v, linje: v.geo.map(lokal) })); }
+    } catch (_) { }
+    await vanta(1500);
+  }
+  return null;
+}
+
+// Demovägar: en genomfartsväg, en villagata och en stig
+export function demoVagar(hs) {
+  const linje = (f, a, b) => { const ut = []; for (let t = a; t <= b; t += 4) ut.push(f(t)); return ut; };
+  return [
+    { typ: 'tertiary', yta: 'asphalt', namn: 'Demovägen', linje: linje(t => [t, -40 + 25 * Math.sin(t / 90)], -hs, hs) },
+    { typ: 'residential', yta: 'asphalt', linje: linje(t => [18 + 6 * Math.sin(t / 40), t], -40 + 25 * Math.sin(18 / 90), 140) },
+    { typ: 'track', yta: 'gravel', linje: linje(t => [-t, 60 + 0.4 * t], 0, hs) },
+    { typ: 'path', linje: linje(t => [-30 + 10 * Math.sin(t / 20), -t], 40, hs) },
+  ];
+}
+
 // Demohus: ringar av villor med garage, plus ett hus mitt i (objektet)
 export function demoHus(hs, { mitt = false } = {}) {
   const ut = [], h = k => hash(k, k * 0.37 + 1);

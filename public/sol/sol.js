@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rad, deg, paus, vanta, parseLL, hamtaRuta, lokalFran, hamtaHus, demoHus, matHus } from '../studie/data.js';
+import { rad, deg, paus, vanta, parseLL, hamtaRuta, lokalFran, hamtaHus, demoHus, matHus, hamtaVagar, demoVagar } from '../studie/data.js';
 import { solbana, klarHimmel } from './sun.js';
 
 const $ = id => document.getElementById(id);
@@ -56,7 +56,7 @@ const STEGLISTA = [
   'Slår upp adressen',
   'Hämtar höjddata och laserdata',
   'Läser laserskanningen',
-  'Hämtar husen',
+  'Hämtar husen och vägarna',
   'Bygger husen ur laserdatan',
   'Mäter träden',
   'Räknar horisonten runt varje punkt',
@@ -140,7 +140,8 @@ async function kor() {
 
     steg(3);
     const lokal = lokalFran(P.plats, rut.demo ? null : rut.e0, rut.demo ? null : rut.n0);
-    let husRa = rut.demo ? demoH : await hamtaHus(P.plats, HS, lokal);
+    let [husRa, vagar] = rut.demo ? [demoH, demoVagar(HS)] : await Promise.all([hamtaHus(P.plats, HS, lokal), hamtaVagar(P.plats, HS, lokal)]);
+    D.vagar = vagar || [];
     D.husFel = husRa === null; if (D.husFel) husRa = [];
 
     steg(4, `${fmt(husRa.length)} byggnader`); await paus();
@@ -324,6 +325,8 @@ function byggScen() {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
   const mark = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })); mark.receiveShadow = true; scen.add(mark);
 
+  ritaVagar(g);
+
   // Soltimmar på marken (analysområdet, 2 m) – visas i fliken Soltimmar
   const hm = D.m, hg = new THREE.PlaneGeometry(2 * ANAL, 2 * ANAL, hm - 1, hm - 1); hg.rotateX(-Math.PI / 2); hg.translate(ox, 0, -oy);
   const hp = hg.attributes.position;
@@ -422,6 +425,54 @@ function byggScen() {
   spela($('b-ar'), () => { S.man = (S.man + 1) % 12; $('r-man').value = S.man; uppdateraSol(); farga(); }, 12, 600);
   document.querySelectorAll('.sol-flikar button').forEach(b => b.onclick = () => sattFlik(b.dataset.flik));
   uppdateraSol();
+}
+
+// ---------- Vägar ----------
+// Band som följer marken: mörk asfalt med ljus kant, ljusare grus, smala sandfärgade stigar.
+const VAGTYP = {
+  motorway: 14, trunk: 11, primary: 8.5, secondary: 7.5, tertiary: 6.5, motorway_link: 6, trunk_link: 6, primary_link: 6, secondary_link: 6, tertiary_link: 6,
+  unclassified: 5.5, residential: 5.5, living_street: 5, road: 5, service: 3.5, track: 3, pedestrian: 3,
+  footway: 1.6, cycleway: 2.2, path: 1.3, bridleway: 1.6,
+};
+const GRUS = new Set(['gravel', 'unpaved', 'fine_gravel', 'compacted', 'dirt', 'ground', 'earth', 'grass', 'sand', 'pebblestone', 'mud', 'woodchips']);
+function ritaVagar(g) {
+  const lager = { kant: [], asfalt: [], grus: [], stig: [] }, grans = g.hs - 3;
+  const band = (pts, w, lyft, ut) => {
+    // jämna steg om högst 2 m, så att bandet följer terrängen
+    const p = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [xa, ya] = pts[i], [xb, yb] = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(xb - xa, yb - ya) / 2));
+      for (let k = 0; k < n; k++) p.push([xa + (xb - xa) * k / n, ya + (yb - ya) * k / n]);
+    }
+    p.push(pts[pts.length - 1]);
+    let fore = null;
+    for (let i = 0; i < p.length; i++) {
+      const [x, y] = p[i], a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
+      const inne = Math.abs(x) < grans && Math.abs(y) < grans;
+      let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      const nx = -dy * w / 2, ny = dx * w / 2;
+      const L = [x + nx, y + ny], R = [x - nx, y - ny];
+      const zl = Y(g.markZ(...L)) + lyft, zr = Y(g.markZ(...R)) + lyft;
+      const nu = inne ? [L[0], zl, -L[1], R[0], zr, -R[1]] : null;
+      if (fore && nu) ut.push(...fore.slice(0, 3), ...fore.slice(3), ...nu.slice(3), ...fore.slice(0, 3), ...nu.slice(3), ...nu.slice(0, 3));
+      fore = nu;
+    }
+  };
+  for (const v of D.vagar) {
+    const w0 = VAGTYP[v.typ]; if (!w0 || v.linje.length < 2) continue;
+    const w = v.bredd && v.bredd > 1 && v.bredd < 30 ? v.bredd : w0;
+    const stig = w0 < 2.5 && v.typ !== 'service';
+    const grus = !stig && (v.typ === 'track' || GRUS.has(v.yta));
+    if (stig) band(v.linje, w, 0.22, lager.stig);
+    else { band(v.linje, w + 1.4, 0.2, lager.kant); band(v.linje, w, 0.3, grus ? lager.grus : lager.asfalt); }
+  }
+  const farg = { kant: '#D9D5CB', asfalt: '#474C55', grus: '#B9AE98', stig: '#D8C9A6' };
+  for (const [k, pos] of Object.entries(lager)) {
+    if (!pos.length) continue;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: farg[k], side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: k === 'kant' ? -2 : -4, polygonOffsetUnits: k === 'kant' ? -2 : -4 }));
+    mesh.receiveShadow = true; mesh.renderOrder = k === 'kant' ? 1 : 2; scen.add(mesh);
+  }
 }
 
 // Spela-knapp: kör ett steg per bildruta (eller med intervall) tills ett varv är klart eller man trycker igen
@@ -565,7 +616,7 @@ function visaSammanfattning() {
     if (e) $('res-solel').innerHTML = `<h2 class="st-h2">Solel</h2><p class="st-text">${e.kwp > 0 ? `Solceller på de soligaste takytorna (ca ${fmt(e.kwp, 1)} kWp) kan ge runt <b>${fmt(Math.round(e.kwh / 100) * 100)} kWh per år</b>.` : 'Taket får för lite sol för att solceller ska löna sig.'}</p>`;
   } else $('res-fasad').innerHTML = '<p class="hint">Hittade inget hus vid adresspunkten, så fasader och tak räknas inte.</p>';
   $('res-not').innerHTML = `${D.demo ? '<p class="demo">Här finns ingen bearbetad laserdata än, så terrängen, träden och husen är påhittade. Siffrorna visar bara hur studien ser ut.</p>' : ''}${D.husFel ? '<p class="demo">Husen kunde inte hämtas just nu. Försök igen om en stund.</p>' : ''}
-    Räknat för en <b>klar dag</b> den 21:a i varje månad. Träd räknas som täta, även lövträd på vintern. Husens form kommer från OpenStreetMap och höjden ur laserdatan; takformen är uppskattad.
+    Räknat för en <b>klar dag</b> den 21:a i varje månad. Träd räknas som täta, även lövträd på vintern. Husens form och vägarna kommer från OpenStreetMap, husens höjd ur laserdatan; takformen är uppskattad.
     Solelen är en grov uppskattning, kalibrerad mot ett normalår i Göteborg. Studien ersätter inte en solstudie från en sakkunnig.`;
   $('res-kallor').innerHTML = 'Terräng: Markhöjdmodell Nedladdning. Träd och hushöjder: Laserdata Nedladdning, skog. © Lantmäteriet, CC BY 4.0. Data har bearbetats. Husens form och adresser: © OpenStreetMap-bidragsgivare (ODbL). Solens läge: NOAA:s solberäkning.';
 }
